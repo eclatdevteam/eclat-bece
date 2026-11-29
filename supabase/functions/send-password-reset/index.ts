@@ -5,10 +5,10 @@ const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import { corsHeaders, preflight } from "../_shared/cors.ts"
+
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {}
 
 interface PasswordResetRequest {
   email: string
@@ -18,8 +18,9 @@ interface PasswordResetRequest {
 
 serve(async (req) => {
   // Handle CORS preflight requests
+  cors = corsHeaders(req)
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
+    return preflight(req)
   }
 
   try {
@@ -39,7 +40,7 @@ serve(async (req) => {
     if (!email || !email.includes('@')) {
       return new Response(
         JSON.stringify({ success: false, error: 'A valid email address is required' }),
-        { status: 400, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+        { status: 400, headers: { 'Content-Type': 'application/json', ...cors } }
       )
     }
 
@@ -71,7 +72,7 @@ serve(async (req) => {
           success: true, 
           message: 'If an account exists with this email, a reset link has been dispatched.' 
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+        { status: 200, headers: { 'Content-Type': 'application/json', ...cors } }
       )
     }
 
@@ -233,13 +234,13 @@ serve(async (req) => {
         message: 'Password reset link sent successfully',
         emailSent: true 
       }),
-      { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+      { status: 200, headers: { 'Content-Type': 'application/json', ...cors } }
     )
   } catch (error: any) {
     console.error('Error in send-password-reset function:', error)
     return new Response(
       JSON.stringify({ success: false, error: error.message || 'Internal server error' }),
-      { status: 500, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+      { status: 500, headers: { 'Content-Type': 'application/json', ...cors } }
     )
   }
 })
