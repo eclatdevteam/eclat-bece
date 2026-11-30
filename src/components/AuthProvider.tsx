@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { queryClient } from "@/lib/queryClient";
 import { User, Session } from "@supabase/supabase-js";
 
 interface AuthContextType {
@@ -57,6 +58,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const savedTheme = localStorage.getItem("theme");
 
         await supabase.auth.signOut();
+
+        // Purge every cached query so the next user on a shared device never
+        // sees the previous account's data (audit phase 4, finding 2.2).
+        await queryClient.cancelQueries();
+        queryClient.clear();
 
         // Clear session storage
         sessionStorage.clear();

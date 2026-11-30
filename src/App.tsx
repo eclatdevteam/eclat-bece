@@ -2,7 +2,8 @@ import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient as appQueryClient } from "@/lib/queryClient";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -95,15 +96,8 @@ const AgreementsPage = lazy(() => import("./pages/legal/AgreementsPage"));
 const PupilPrivacyPage = lazy(() => import("./pages/legal/PupilPrivacyPage"));
 const StudentPrivacyPage = lazy(() => import("./pages/student/StudentPrivacyPage"));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      staleTime: 1000 * 60 * 2, // 2 minutes
-      retry: 1,
-    },
-  },
-});
+// Shared singleton (src/lib/queryClient.ts) so signOut can purge it.
+const queryClient = appQueryClient;
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
