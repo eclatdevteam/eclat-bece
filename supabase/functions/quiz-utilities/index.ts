@@ -1,10 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders, preflight } from "../_shared/cors.ts";
+
 
 const questionTables = {
   year_6: "quiz_questions_year6",
@@ -18,15 +16,20 @@ const topicViews = {
 
 type ClassYear = keyof typeof questionTables;
 
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {};
+
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...corsHeaders },
+    headers: { "Content-Type": "application/json", ...cors },
   });
 
 serve(async (req) => {
+  cors = corsHeaders(req);
+
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return preflight(req);
   }
 
   try {

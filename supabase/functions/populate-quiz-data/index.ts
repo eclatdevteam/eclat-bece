@@ -1,14 +1,16 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.76.1";
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { corsHeaders, preflight } from "../_shared/cors.ts";
+
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {};
 
 serve(async (req) => {
+  cors = corsHeaders(req);
+
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return preflight(req);
   }
 
   try {
@@ -22,7 +24,7 @@ serve(async (req) => {
       console.log('No authorization header provided');
       return new Response(
         JSON.stringify({ error: 'Unauthorized - No authorization header' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        { headers: { ...cors, 'Content-Type': 'application/json' }, status: 401 }
       );
     }
 
@@ -36,7 +38,7 @@ serve(async (req) => {
       console.log('Failed to get user:', userError?.message);
       return new Response(
         JSON.stringify({ error: 'Unauthorized - Invalid token' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        { headers: { ...cors, 'Content-Type': 'application/json' }, status: 401 }
       );
     }
 
@@ -46,7 +48,7 @@ serve(async (req) => {
       console.log('Failed to check admin status:', adminCheckError.message);
       return new Response(
         JSON.stringify({ error: 'Failed to verify admin status' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        { headers: { ...cors, 'Content-Type': 'application/json' }, status: 500 }
       );
     }
 
@@ -54,7 +56,7 @@ serve(async (req) => {
       console.log('User is not an admin:', user.id);
       return new Response(
         JSON.stringify({ error: 'Forbidden - Admin access required' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+        { headers: { ...cors, 'Content-Type': 'application/json' }, status: 403 }
       );
     }
 
@@ -516,14 +518,14 @@ serve(async (req) => {
 
     return new Response(
       JSON.stringify({ success: true, message: 'Quiz data populated successfully' }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { headers: { ...cors, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     console.error('Error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
     return new Response(
       JSON.stringify({ error: errorMessage }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      { headers: { ...cors, 'Content-Type': 'application/json' }, status: 500 }
     );
   }
 });

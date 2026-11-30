@@ -1,10 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { corsHeaders, preflight } from "../_shared/cors.ts"
 
-const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {}
 
 interface CreateAdminUserRequest {
     token?: string
@@ -17,9 +16,12 @@ interface CreateAdminUserRequest {
 }
 
 serve(async (req) => {
+    // Per-request CORS headers from the allowlisted origin.
+    cors = corsHeaders(req)
+
     // Handle CORS preflight requests
     if (req.method === 'OPTIONS') {
-        return new Response('ok', { headers: corsHeaders })
+        return preflight(req)
     }
 
     try {
@@ -147,7 +149,7 @@ serve(async (req) => {
                     admin_id: adminRecord.id
                 }),
                 {
-                    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                    headers: { ...cors, 'Content-Type': 'application/json' },
                     status: 200,
                 },
             )
@@ -289,7 +291,7 @@ serve(async (req) => {
                 admin_id: adminRecord.id
             }),
             {
-                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                headers: { ...cors, 'Content-Type': 'application/json' },
                 status: 200,
             },
         )
@@ -298,7 +300,7 @@ serve(async (req) => {
         return new Response(
             JSON.stringify({ success: false, error: error.message }),
             {
-                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                headers: { ...cors, 'Content-Type': 'application/json' },
                 status: 400,
             },
         )
