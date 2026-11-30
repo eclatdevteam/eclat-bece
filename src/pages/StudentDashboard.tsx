@@ -17,6 +17,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { getPracticeBank } from "@/services/quizSession";
 import { supabase } from "@/integrations/supabase/client";
 import { useTheme } from "next-themes";
 import logoDark from "@/assets/logo-dark.png";
@@ -79,10 +80,6 @@ export default function StudentDashboard() {
 
     if (!studentData?.class_year) return;
 
-    // Determine which table to query based on class year
-    const tableName = studentData.class_year === 'year_6'
-      ? 'quiz_questions_year6'
-      : 'quiz_questions_year9';
 
     // Fetch active subjects configured for this student's cohort
     const { data: dbSubjects } = await (supabase.from("subjects" as any) as any)
@@ -98,14 +95,14 @@ export default function StudentDashboard() {
     const counts: Record<string, number> = {};
     await Promise.all(
       activeList.map(async (sub) => {
-        const { count, error } = await supabase
-          .from(tableName as any)
-          .select("*", { count: 'exact', head: true })
-          .eq("subject", sub.name);
-        
-        if (!error && count !== null) {
-          counts[sub.name] = count;
-        }
+        // Sanitized RPC count (audit phase 3): no direct table reads.
+        const bank = await getPracticeBank({
+          classYear: studentData.class_year === "year_6" ? "year_6" : "year_9",
+          subject: sub.name,
+          limit: 500,
+        });
+        const count = bank.length;
+        counts[sub.name] = count;
       })
     );
     setSubjectCounts(counts);
