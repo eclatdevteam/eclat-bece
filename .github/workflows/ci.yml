@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [staging, main]
+  push:
+    branches: [staging]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: Typecheck · Test · Build · Lint · Text
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Node 22 LTS minimum: jsdom 31 -> undici 8 requires Node >= 22.19
+          # (zstd support in node:zlib). Node 20 is EOL and crashes the jsdom
+          # test collection with "Cannot read properties of undefined (reading 'bind')".
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (tsc -b tsconfig.app.json)
+        run: npm run typecheck
+
+      - name: Unit tests (vitest)
+        run: npm test
+
+      - name: Production build (vite)
+        run: npm run build
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Text encoding check (mojibake scanner)
+        run: npm run check:text

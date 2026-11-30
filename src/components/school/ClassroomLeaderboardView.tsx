@@ -43,7 +43,7 @@ export function ClassroomLeaderboardView({
   const [searchQuery, setSearchQuery] = useState("");
 
   const filteredAndRankedStudents = useMemo(() => {
-    let result = students.filter((s) => {
+    const result = students.filter((s) => {
       if (selectedCohort !== "all") {
         if (selectedCohort === "year_6" && s.class_year !== "year_6") return false;
         if (selectedCohort === "year_9" && (s.class_year !== "year_9" && s.class_year !== null)) return false;

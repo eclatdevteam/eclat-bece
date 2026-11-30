@@ -24,6 +24,13 @@ dist-ssr
 *.sw?
 .env
 .env.local
+# Common typo: env file saved without the leading dot (must never be committed)
+env
+*.env.local
+
+# Vitest temporary output
+.vitest
+
 
 # Supabase
 supabase/.branches

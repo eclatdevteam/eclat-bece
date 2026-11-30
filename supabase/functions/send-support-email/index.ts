@@ -3,6 +3,8 @@ import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
+import { corsHeaders, preflight } from "../_shared/cors.ts";
+
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 const requestSchema = z.object({
@@ -10,15 +12,16 @@ const requestSchema = z.object({
   message: z.string().trim().min(5, "Message must be at least 5 characters"),
 });
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {};
 
 serve(async (req) => {
+  cors = corsHeaders(req);
+
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return preflight(req);
   }
 
   try {
@@ -27,7 +30,7 @@ serve(async (req) => {
     if (!parsed.success) {
       return new Response(
         JSON.stringify({ error: "Invalid request data", details: parsed.error.flatten() }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        { status: 400, headers: { "Content-Type": "application/json", ...cors } }
       );
     }
 
@@ -50,7 +53,7 @@ serve(async (req) => {
       console.error("Error fetching user profile", profileErr);
       return new Response(JSON.stringify({ error: "User profile not found" }), {
         status: 400,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        headers: { "Content-Type": "application/json", ...cors },
       });
     }
 
@@ -137,14 +140,14 @@ serve(async (req) => {
 
     return new Response(JSON.stringify({ ok: true }), {
       status: 200,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     });
 
   } catch (err: any) {
     console.error("send-support-email error:", err);
     return new Response(JSON.stringify({ error: "Internal error occurred" }), {
       status: 500,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     });
   }
 });

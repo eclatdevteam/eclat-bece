@@ -3,10 +3,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import { corsHeaders, preflight } from "../_shared/cors.ts"
+
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {}
 
 interface InvitationEmailRequest {
   invitationId: string
@@ -15,8 +15,9 @@ interface InvitationEmailRequest {
 
 serve(async (req) => {
   // Handle CORS preflight requests
+  cors = corsHeaders(req)
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
+    return preflight(req)
   }
 
   try {
@@ -24,7 +25,7 @@ serve(async (req) => {
     if (!authHeader) {
       return new Response(
         JSON.stringify({ error: 'Authentication required to send invitations' }),
-        { status: 401, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+        { status: 401, headers: { 'Content-Type': 'application/json', ...cors } }
       )
     }
 
@@ -38,7 +39,7 @@ serve(async (req) => {
     if (callerError || !callerUser) {
       return new Response(
         JSON.stringify({ error: 'Unauthorized: Invalid authentication session' }),
-        { status: 401, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+        { status: 401, headers: { 'Content-Type': 'application/json', ...cors } }
       )
     }
 
@@ -49,7 +50,7 @@ serve(async (req) => {
     if (superError || !isSuper) {
       return new Response(
         JSON.stringify({ error: 'Forbidden: Only active super administrators can dispatch admin invitations' }),
-        { status: 403, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+        { status: 403, headers: { 'Content-Type': 'application/json', ...cors } }
       )
     }
 
@@ -227,7 +228,7 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({ success: true, emailId: data.id }),
       {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...cors, 'Content-Type': 'application/json' },
         status: 200,
       },
     )
@@ -236,7 +237,7 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({ error: error.message || 'Unknown error' }),
       {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...cors, 'Content-Type': 'application/json' },
         status: 400,
       },
     )

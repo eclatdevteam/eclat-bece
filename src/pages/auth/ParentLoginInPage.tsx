@@ -75,7 +75,7 @@ export default function ParentSignInPage() {
       }
 
       // Get user's role from database
-      let { data: roleData } = await supabase
+      const { data: roleData } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", data.user.id)

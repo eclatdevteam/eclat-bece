@@ -1,22 +1,25 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders, preflight } from "../_shared/cors.ts";
+
 
 const allowedSelfServiceRoles = new Set(["parent", "school"]);
+
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {};
 
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...corsHeaders },
+    headers: { "Content-Type": "application/json", ...cors },
   });
 
 serve(async (req) => {
+  cors = corsHeaders(req);
+
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return preflight(req);
   }
 
   try {
@@ -43,6 +46,18 @@ serve(async (req) => {
     const { data: authUser, error: getAuthUserErr } = await admin.auth.admin.getUserById(userId);
     if (getAuthUserErr || !authUser.user) {
       return json({ error: "Failed to fetch auth user" }, 500);
+    }
+
+    // Provider-verified emails (e.g. Google OAuth) get profiles.email_verified
+    // flipped here, server-side — the column is no longer client-writable
+    // (audit phase 1, finding 1.2). Local email/password accounts stay false
+    // until they complete the verify-email-code flow.
+    if (authUser.user.email_confirmed_at || authUser.user.app_metadata?.provider) {
+      const { error: verifyErr } = await admin
+        .from("profiles")
+        .update({ email_verified: true })
+        .eq("id", userId);
+      if (verifyErr) console.error("provision-user email_verified update failed:", verifyErr);
     }
 
     const body = await req.json().catch(() => ({}));

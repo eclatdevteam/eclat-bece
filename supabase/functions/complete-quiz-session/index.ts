@@ -9,6 +9,8 @@ import { evaluateDailyStreak } from "../_shared/gamification/streakEngine.ts";
 import { evaluateDailyChallenge } from "../_shared/gamification/dailyChallengeEngine.ts";
 import { calculateStudentLevel } from "../_shared/gamification/levelEngine.ts";
 import { evaluateBadgesToUnlock } from "../_shared/gamification/badgeEngine.ts";
+import { corsHeaders, preflight } from "../_shared/cors.ts";
+
 import {
   evaluateQuestionAttemptAntiGaming,
   applyDailySpeedBonusCap,
@@ -21,15 +23,14 @@ import type {
   DailyChallengeResult,
 } from "../_shared/gamification/types.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+
+// Per-request CORS headers (set at the top of the handler below).
+let cors: Record<string, string> = {};
 
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...corsHeaders },
+    headers: { "Content-Type": "application/json", ...cors },
   });
 
 interface AnswerRow {
@@ -41,8 +42,10 @@ interface AnswerRow {
 }
 
 serve(async (req) => {
+  cors = corsHeaders(req);
+
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return preflight(req);
   }
 
   try {

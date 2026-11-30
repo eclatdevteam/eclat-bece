@@ -66,7 +66,7 @@ We use [Conventional Commits](https://www.conventionalcommits.org/) to keep the 
 
 ## 🧪 Quality Checklist Before Opening a PR
 
-Before opening a Pull Request, run the following three commands in your terminal:
+Before opening a Pull Request, run the following five commands in your terminal:
 
 ```bash
 # 1. Typecheck the entire codebase
@@ -77,9 +77,16 @@ npm test
 
 # 3. Test the production build
 npm run build
+
+# 4. Lint (must exit with 0 errors; warnings are tolerated)
+npm run lint
+
+# 5. Text encoding check (mojibake / broken UTF-8)
+npm run check:text
 ```
 
-If all three commands exit with code `0`, your code is ready for review!
+If all five commands exit with code `0`, your code is ready for review!
+CI runs the same gates on every PR — a red gate blocks the merge.
 
 ---
 

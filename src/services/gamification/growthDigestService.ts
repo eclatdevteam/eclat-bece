@@ -125,7 +125,7 @@ export function composeGrowthDigest(input: GrowthDigestInput): GrowthDigestResul
 
   // Construct positive narrative according to PRD Section 10.1
   let headline = "";
-  let narrativeParagraphs: string[] = [];
+  const narrativeParagraphs: string[] = [];
   let encouragement = "";
 
   const primaryTurnaround = mappedTurnarounds[0];

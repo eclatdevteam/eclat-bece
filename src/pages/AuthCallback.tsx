@@ -148,7 +148,11 @@ export default function AuthCallback() {
           console.error("Error updating user metadata:", updateError);
         }
 
-        // 7. Provision user (creates role and base record with explicit body fallback)
+        // 7. Provision user (creates role and base record with explicit body fallback).
+        // Email verification for Google users is now set server-side by
+        // provision-user (the Google email is verified by the provider); the
+        // profiles.email_verified column is no longer client-writable
+        // (audit phase 1, finding 1.2).
         const { error: provisionError } = await supabase.functions.invoke("provision-user", {
           headers: { Authorization: `Bearer ${session.access_token}` },
           body: {
@@ -169,13 +173,8 @@ export default function AuthCallback() {
           return;
         }
 
-        // 8. Mark email as verified for Google users in profiles table
-        await supabase
-          .from("profiles")
-          .update({ email_verified: true })
-          .eq("id", user.id);
-
-        // 9. Redirect to appropriate onboarding flow
+        // 8. Redirect to appropriate onboarding flow
+        // (email_verified is flipped by provision-user for Google users)
         if (role === "parent") {
           navigate("/onboarding/parent");
         } else if (role === "school") {

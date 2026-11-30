@@ -2,40 +2,84 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import { corsHeaders, preflight } from "../_shared/cors.ts";
+
+// Phase 1 security hardening (audit findings 1.3, 2.5, 2.10):
+// - The caller MUST present a valid Supabase JWT; identity comes from the
+//   token's `sub` ONLY. Body user_id is ignored (kept optional in the schema
+//   for older clients).
+// - Codes are generated with crypto.getRandomValues (not Math.random).
+// - Only the SHA-256 hash of the code is stored (code_hash column); the
+//   plaintext exists solely inside the email.
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
-// Validate request body
 const requestSchema = z.object({
-  user_id: z.string().uuid(),
+  user_id: z.string().uuid().optional(), // DEPRECATED: ignored, kept for older clients
 });
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
 
 // Rate limit: minimum time between requests (in milliseconds)
 const MIN_REQUEST_INTERVAL_MS = 60 * 1000; // 1 minute
 
+/** 6-digit code from a cryptographically secure random source. */
+function generateCode(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return (100000 + (buf[0] % 900000)).toString();
+}
+
+/** SHA-256 hex digest (matches verify-email-code). */
+async function hashCode(code: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(code)
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 serve(async (req) => {
-  // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return preflight(req);
   }
 
+  const cors = corsHeaders(req);
+
   try {
+    // --- Authentication: the caller's JWT is the only source of identity ---
+    const authHeader =
+      req.headers.get("authorization") ?? req.headers.get("Authorization") ?? "";
+    if (!authHeader.toLowerCase().startsWith("bearer ")) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json", ...cors },
+      });
+    }
+
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const anonClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!
+    );
+    const { data: userData, error: userErr } =
+      await anonClient.auth.getUser(token);
+    if (userErr || !userData.user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json", ...cors },
+      });
+    }
+    const user_id = userData.user.id; // token-derived; body user_id is ignored
+
     const json = await req.json().catch(() => ({}));
     const parsed = requestSchema.safeParse(json);
     if (!parsed.success) {
       return new Response(
         JSON.stringify({ error: "Invalid request", details: parsed.error.flatten() }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        { status: 400, headers: { "Content-Type": "application/json", ...cors } }
       );
     }
-
-    const { user_id } = parsed.data;
 
     // Use service role to securely access database
     const supabase = createClient(
@@ -43,8 +87,8 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Rate limiting: Check if a valid unexpired code was created recently
-    const { data: existingCode, error: existingError } = await supabase
+    // Rate limiting: only count codes that are still valid for this user
+    const { data: existingCode } = await supabase
       .from("email_verification_codes")
       .select("created_at")
       .eq("user_id", user_id)
@@ -54,11 +98,6 @@ serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    if (existingError) {
-      console.error("Error checking existing codes", existingError);
-    }
-
-    // If a code was created within the rate limit window, reject the request
     if (existingCode) {
       const createdAt = new Date(existingCode.created_at).getTime();
       const now = Date.now();
@@ -66,33 +105,26 @@ serve(async (req) => {
         const waitSeconds = Math.ceil((MIN_REQUEST_INTERVAL_MS - (now - createdAt)) / 1000);
         console.warn("Rate limit hit for user", user_id, "wait", waitSeconds, "seconds");
         return new Response(
-          JSON.stringify({ 
+          JSON.stringify({
             error: `Please wait ${waitSeconds} seconds before requesting a new code.`,
-            retry_after: waitSeconds 
+            retry_after: waitSeconds,
           }),
-          { status: 429, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          { status: 429, headers: { "Content-Type": "application/json", ...cors } }
         );
       }
     }
 
-    // Fetch the user's email from Auth Admin (service role) to avoid relying on profiles
-    const { data: userRes, error: adminErr } = await supabase.auth.admin.getUserById(user_id);
+    // Fetch the user's email from Auth Admin (service role)
+    const { data: userRes } = await supabase.auth.admin.getUserById(user_id);
+    let toEmail: string | null = userRes?.user?.email ?? null;
 
-    let toEmail: string | null = null;
-
-    if (!adminErr && userRes?.user?.email) {
-      toEmail = userRes.user.email;
-    } else {
+    if (!toEmail) {
       // Fallback to profiles table if available
-      const { data: profile, error: profileErr } = await supabase
+      const { data: profile } = await supabase
         .from("profiles")
         .select("email")
         .eq("id", user_id)
         .maybeSingle();
-
-      if (profileErr) {
-        console.error("Error fetching profile for user", user_id, profileErr);
-      }
       toEmail = profile?.email ?? null;
     }
 
@@ -100,20 +132,19 @@ serve(async (req) => {
       console.error("Email not found for user", user_id);
       return new Response(JSON.stringify({ error: "User email not found" }), {
         status: 400,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        headers: { "Content-Type": "application/json", ...cors },
       });
     }
 
-    // Generate a 6-digit numeric verification code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate + persist the code (hash only) — crypto-secure randomness
+    const code = generateCode();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    // Insert the code into the database using service role
     const { error: insertError } = await supabase
       .from("email_verification_codes")
       .insert({
-        user_id: user_id,
-        code: code,
+        user_id,
+        code_hash: await hashCode(code),
         expires_at: expiresAt.toISOString(),
         failed_attempts: 0,
       });
@@ -122,7 +153,7 @@ serve(async (req) => {
       console.error("Failed to insert verification code", insertError);
       return new Response(JSON.stringify({ error: "Failed to create verification code" }), {
         status: 500,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        headers: { "Content-Type": "application/json", ...cors },
       });
     }
 
@@ -198,17 +229,17 @@ serve(async (req) => {
       });
     }
 
-    console.log("Verification email sent for user", user_id, emailResponse);
+    console.log("Verification email sent for user", user_id);
 
     return new Response(JSON.stringify({ ok: true }), {
       status: 200,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     });
   } catch (err) {
     console.error("send-verification-email error", err);
     return new Response(JSON.stringify({ error: "Internal error" }), {
       status: 500,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
+      headers: { "Content-Type": "application/json", ...cors },
     });
   }
 });

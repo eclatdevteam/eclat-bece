@@ -49,6 +49,9 @@ export default function ParentOnboarding() {
           return;
         }
 
+        // `let` is required: parentData is reassigned below after on-the-fly
+        // provisioning (the prefer-const suggestion does not apply here).
+        // eslint-disable-next-line prefer-const
         let { data: parentData, error: parentError } = await supabase
           .from("parents")
           .select("id")

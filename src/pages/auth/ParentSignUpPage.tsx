@@ -69,13 +69,10 @@ export default function ParentSignUpPage() {
         return;
       }
 
-      // With Supabase's "Confirm email" toggle off, signUp returns an active
-      // session. The intended flow is "verify the emailed code, then sign in",
-      // so drop the session now — otherwise the login page would immediately
-      // bounce the unverified user back to the dashboard.
-      if (data.session) {
-        await supabase.auth.signOut();
-      }
+      // KEEP the signup session: the verification Edge Functions now require
+      // the caller's JWT (audit phase 1), so the session must survive through
+      // /verify-email. That page signs the user out after successful
+      // verification so they land on the login page cleanly.
 
       const { error: emailError } = await supabase.functions.invoke("send-verification-email", {
         body: { user_id: data.user.id },

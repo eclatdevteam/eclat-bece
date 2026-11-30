@@ -66,6 +66,11 @@ export default function EmailVerificationPage() {
         description: "Your email has been verified. Please sign in to continue.",
       });
 
+      // The signup session was intentionally kept alive so the verify calls
+      // could carry a JWT (audit phase 1); now that verification succeeded,
+      // drop it so the user lands on the login page with a clean slate.
+      await supabase.auth.signOut();
+
       // Redirect to the appropriate portal so user can sign in cleanly
       const targetPath = role === "parent"
         ? "/parent-login"

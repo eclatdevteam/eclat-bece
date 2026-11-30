@@ -34,7 +34,7 @@ The platform operates on a two-tier continuous deployment architecture hosted on
 
 ### Prerequisites
 
-- **Node.js**: v18.0.0 or higher
+- **Node.js**: v22.19.0 or higher (jsdom 31 → undici 8 floor; Node 24 works)
 - **npm**: v9.0.0 or higher
 - **Supabase CLI** *(optional, for database & type management)*: `npm i -D supabase`
 
