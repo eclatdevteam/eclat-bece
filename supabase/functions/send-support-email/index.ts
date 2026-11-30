@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 import { corsHeaders, preflight } from "../_shared/cors.ts";
+import { escapeHtml, escapeUrlValue } from "../_shared/email.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -59,6 +60,9 @@ serve(async (req) => {
 
     const senderName = profile.full_name || profile.display_name || "Parent User";
     const senderEmail = profile.email;
+    const safeName = escapeHtml(senderName);
+    const safeEmail = escapeUrlValue(senderEmail);
+    const safeMessage = escapeHtml(message);
 
     // Send the email via Resend to support@eclatapp.xyz
     let emailResponse: any;
@@ -86,12 +90,12 @@ serve(async (req) => {
             <div class="container">
               <div class="header">
                 <h2 style="margin-top: 0; color: #0891b2;">New Support Ticket</h2>
-                <p><strong>From:</strong> ${senderName} (<a href="mailto:${senderEmail}">${senderEmail}</a>)</p>
+                <p><strong>From:</strong> ${safeName} (<a href="mailto:${safeEmail}">${safeEmail}</a>)</p>
                 <p><strong>Role:</strong> Parent Account</p>
                 <p><strong>Date:</strong> ${new Date().toLocaleString()}</p>
               </div>
               <p><strong>Message from Parent:</strong></p>
-              <div class="message-box">${message}</div>
+              <div class="message-box">${safeMessage}</div>
             </div>
           </body>
         </html>
@@ -123,12 +127,12 @@ serve(async (req) => {
               <div class="container">
                 <div class="header">
                   <h2 style="margin-top: 0; color: #0891b2;">New Support Ticket</h2>
-                  <p><strong>From:</strong> ${senderName} (<a href="mailto:${senderEmail}">${senderEmail}</a>)</p>
+                  <p><strong>From:</strong> ${safeName} (<a href="mailto:${safeEmail}">${safeEmail}</a>)</p>
                   <p><strong>Role:</strong> Parent Account</p>
                   <p><strong>Date:</strong> ${new Date().toLocaleString()}</p>
                 </div>
                 <p><strong>Message from Parent:</strong></p>
-                <div class="message-box">${message}</div>
+                <div class="message-box">${safeMessage}</div>
               </div>
             </body>
           </html>
