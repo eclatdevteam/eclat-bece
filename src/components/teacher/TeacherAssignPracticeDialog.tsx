@@ -7,6 +7,7 @@ import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { BookOpen, Clock, Target, ChevronRight, ChevronLeft, Loader2, CheckCircle2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { getPracticeBank } from "@/services/quizSession";
 import { toast } from "sonner";
 
 interface StudentOption {
@@ -123,13 +124,14 @@ export function TeacherAssignPracticeDialog({
 
   const fetchQuestionCount = async (subject: string, topics: string[]) => {
     try {
-      const tableName = selectedCohort === "year_6" ? "quiz_questions_year6" : "quiz_questions_year9";
-      const { count, error } = await supabase
-        .from(tableName)
-        .select("*", { count: "exact", head: true })
-        .eq("subject", subject)
-        .in("topic", topics);
-      if (error) throw error;
+      // Sanitized RPC count (audit phase 3): no direct table reads.
+      const bank = await getPracticeBank({
+        classYear: selectedCohort === "year_6" ? "year_6" : "year_9",
+        subject,
+        topics,
+        limit: 500,
+      });
+      const count = bank.length;
       setMaxAvailableQuestions(count || 0);
       if (numQuestions > count && count > 0) setNumQuestions(count);
     } catch (error) {

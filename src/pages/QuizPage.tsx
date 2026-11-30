@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { startQuizSession, submitQuizAnswer, completeQuizSession, abandonQuizSessionServer, isDailyChallengeError } from "@/services/quizSession";
+import { startQuizSession, submitQuizAnswer, completeQuizSession, abandonQuizSessionServer, isDailyChallengeError, getPracticeBank, type SanitizedQuizQuestion, type PracticeBankQuestion } from "@/services/quizSession";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -492,49 +492,27 @@ export default function QuizPage() {
           classYear = studentData.class_year;
         }
 
-        // Determine which table to query
-        const tableName =
-          classYear === "year_6"
-            ? "quiz_questions_year6"
-            : "quiz_questions_year9";
-
-        const optionsTableName =
-          classYear === "year_6"
-            ? "quiz_options_year6"
-            : "quiz_options_year9";
-
-        const passageTableName =
-          classYear === "year_6"
-            ? "comprehension_passages_year6"
-            : "comprehension_passages_year9";
-
-        // IDs only — correct answers must never reach the browser.
-        let idQuery = supabase.from(tableName).select("id");
-
-        if (duelQuestionIds.length > 0) {
-          idQuery = idQuery.in("id", duelQuestionIds);
-        } else {
-          if (fetchSubject) {
-            idQuery = idQuery.eq("subject", fetchSubject);
-          }
-
-          if (fetchTopics && fetchTopics.length > 0) {
-            idQuery = idQuery.in("topic", fetchTopics);
-          }
-        }
-
-        setQuizSubject(fetchSubject || "Mixed Topics");
-
-        const { data: allQuestionIds, error: questionsError } = await idQuery;
-
-        if (questionsError) {
-          console.error("Error fetching questions:", questionsError);
+        // Sanitized bank read via RPC (audit phase 3): ids only need to come
+        // back for selection; the answer key never reaches the browser.
+        let bankQuestions: PracticeBankQuestion[];
+        try {
+          bankQuestions = await getPracticeBank({
+            classYear: classYear === "year_6" ? "year_6" : "year_9",
+            subject: duelQuestionIds.length > 0 ? null : (fetchSubject || null),
+            topics: duelQuestionIds.length > 0 ? null : (fetchTopics.length > 0 ? fetchTopics : null),
+            questionIds: duelQuestionIds.length > 0 ? duelQuestionIds : null,
+            limit: 500,
+          });
+        } catch (bankErr) {
+          console.error("Error fetching question ids:", bankErr);
           toast.error("Failed to load questions");
           navigate("/dashboard/student");
           return;
         }
 
-        if (!allQuestionIds || allQuestionIds.length === 0) {
+        setQuizSubject(fetchSubject || "Mixed Topics");
+
+        if (bankQuestions.length === 0) {
           toast.error("No questions available for this selection");
           navigate("/dashboard/student");
           return;
@@ -545,17 +523,19 @@ export default function QuizPage() {
         if (duelQuestionIds.length > 0) {
           selectedIds = duelQuestionIds;
         } else {
-          const shuffled = [...allQuestionIds].sort(() => Math.random() - 0.5);
+          const shuffled = [...bankQuestions].sort(() => Math.random() - 0.5);
           selectedIds = shuffled
             .slice(0, Math.min(fetchLimit, shuffled.length))
-            .map((q: any) => q.id);
+            .map((q) => q.id);
         }
 
         // Open a server-authoritative session. This also enforces the
-        // daily-challenge lock server-side.
+        // daily-challenge lock server-side, and returns the sanitized
+        // question payload (no answer key — audit phase 3).
         let sessionId: string;
+        let rpcQuestions: SanitizedQuizQuestion[];
         try {
-          sessionId = await startQuizSession({
+          const started = await startQuizSession({
             mode: isDailyChallenge ? "daily_challenge" : isDuel ? "duel" : "practice",
             questionIds: selectedIds,
             subject: isDailyChallenge ? "Daily Challenge" : (fetchSubject || subject || null),
@@ -563,6 +543,8 @@ export default function QuizPage() {
             assignmentId: assignmentId || null,
             arenaChallengeId: duelId || null,
           });
+          sessionId = started.sessionId;
+          rpcQuestions = started.questions;
         } catch (sessionErr) {
           if (isDailyChallengeError(sessionErr)) {
             setDailyChallengeLocked(true);
@@ -575,64 +557,24 @@ export default function QuizPage() {
         }
         setQuizSessionId(sessionId);
 
-        // Fetch sanitized question content (no correct answers) + options
-        // without is_correct flags.
-        const { data: questionsContent, error: contentError } = await supabase
-          .from(tableName)
-          .select(`
-            id,
-            subject,
-            topic,
-            question_text,
-            explanation,
-            difficulty,
-            image_url,
-            passage:${passageTableName}(title, passage_text)
-          `)
-          .in("id", selectedIds);
-
-        if (contentError) {
-          console.error("Error fetching question content:", contentError);
-          toast.error("Failed to load questions");
-          navigate("/dashboard/student");
-          return;
-        }
-
-        const { data: allOptionsData, error: optionsError } = await supabase
-          .from(optionsTableName)
-          .select("id, question_id, option_text, display_order, image_url")
-          .in("question_id", selectedIds)
-          .order("display_order");
-
-        if (optionsError) {
-          console.error("Error fetching options:", optionsError);
-        }
-
-        const optionsByQuestion = (allOptionsData || []).reduce(
-          (acc: Record<string, any[]>, opt: any) => {
-            if (!acc[opt.question_id]) {
-              acc[opt.question_id] = [];
-            }
-            acc[opt.question_id].push(opt);
-            return acc;
-          },
-          {}
-        );
-
-        const questionsWithOptions: Question[] = (questionsContent || []).map((q: any) => {
-          const optionsData = optionsByQuestion[q.id] || [];
+        // Question content + options come from the session RPC itself:
+        // sanitized server-side (no is_correct / correct_answer /
+        // explanation up front — audit phase 3).
+        const questionsWithOptions: Question[] = (rpcQuestions || []).map((q) => {
+          const optionsData = q.options || [];
 
           return {
             id: q.id,
             question: q.question_text,
-            options: optionsData.map((opt: any) => ({
-              text: opt.option_text,
+            options: optionsData.map((opt) => ({
+              text: opt.text,
               image_url: opt.image_url || null,
             })),
             // Server-graded: correctAnswer is filled in per answer from the
             // grading RPC / completion answer key, never fetched up front.
             correctAnswer: -1,
-            explanation: q.explanation || "No explanation available.",
+            // Explanation arrives per-answer from the grading RPC (post-answer).
+            explanation: "",
             subject: q.subject,
             topic: q.topic || undefined,
             difficulty: (q.difficulty as Question["difficulty"]) || "medium",
@@ -756,12 +698,17 @@ export default function QuizPage() {
       const timeSpentMs = Date.now() - questionStartRef.current;
       const result = await submitQuizAnswer(quizSessionId, question.id, selectedAnswer, timeSpentMs);
 
-      // Update the local question with the server-provided answer key so the
+      // Update the local question with the server-provided answer key (and
+      // the explanation, which is only revealed AFTER answering) so the
       // review snapshot can be built without answers ever being pre-fetched.
       setQuestions((prev) =>
         prev.map((q, idx) =>
           idx === currentQuestion
-            ? { ...q, correctAnswer: result.correct_index ?? -1 }
+            ? {
+                ...q,
+                correctAnswer: result.correct_index ?? -1,
+                explanation: result.explanation || "No explanation available.",
+              }
             : q
         )
       );
@@ -911,14 +858,14 @@ export default function QuizPage() {
     // Retry replays the same questions in a NEW server session so scoring
     // stays server-authoritative.
     try {
-      const newSessionId = await startQuizSession({
+      const restarted = await startQuizSession({
         mode: "practice",
         questionIds: questions.map((q) => q.id),
         subject: quizSubject || subject || null,
         topic: topic || null,
         assignmentId: assignmentId || null,
       });
-      setQuizSessionId(newSessionId);
+      setQuizSessionId(restarted.sessionId);
     } catch (err) {
       console.error("Could not restart quiz session:", err);
       toast.error("Could not restart the quiz. Please try again.");

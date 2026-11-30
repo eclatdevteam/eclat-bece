@@ -392,7 +392,7 @@ export type Database = {
       }
       email_verification_codes: {
         Row: {
-          code: string
+          code_hash: string | null
           created_at: string
           expires_at: string
           failed_attempts: number | null
@@ -401,7 +401,7 @@ export type Database = {
           verified: boolean | null
         }
         Insert: {
-          code: string
+          code_hash?: string | null
           created_at?: string
           expires_at: string
           failed_attempts?: number | null
@@ -410,7 +410,7 @@ export type Database = {
           verified?: boolean | null
         }
         Update: {
-          code?: string
+          code_hash?: string | null
           created_at?: string
           expires_at?: string
           failed_attempts?: number | null
@@ -1948,6 +1948,16 @@ export type Database = {
           score_rank: number
           score_total: number
         }[]
+      }
+      get_practice_bank: {
+        Args: {
+          p_class_year: string
+          p_limit?: number
+          p_question_ids?: string[]
+          p_subject?: string
+          p_topics?: string[]
+        }
+        Returns: Json
       }
       get_public_leaderboard: { Args: never; Returns: Json }
       get_required_ep_for_level: { Args: { p_level: number }; Returns: number }

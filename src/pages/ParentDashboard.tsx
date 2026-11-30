@@ -1,3 +1,4 @@
+import { getPracticeBank } from "@/services/quizSession";
 import { useState, useEffect, useCallback } from "react";
 import { Users, TrendingUp, Plus, Award, Target, ChevronRight, AlertTriangle, Search, Bell, Settings, BookOpen, FileText, Zap, BarChart3, MessageCircle, Copy, Check } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,35 +100,32 @@ export default function ParentDashboard() {
         .maybeSingle();
 
       const classYear = student?.class_year || "year_6";
-      const tableName = classYear === "year_6" ? "quiz_questions_year6" : "quiz_questions_year9";
-      const optionsTableName = classYear === "year_6" ? "quiz_options_year6" : "quiz_options_year9";
-      const passageTableName = classYear === "year_6" ? "comprehension_passages_year6" : "comprehension_passages_year9";
-
-      let query = supabase.from(tableName).select(`*, passage:${passageTableName}(title, passage_text)`);
-      if (assignment.subject) query = query.eq("subject", assignment.subject);
-      if (assignment.topics?.length) query = query.in("topic", assignment.topics);
-
-      const { data: qData, error: qErr } = await query.limit(assignment.num_questions || 10);
-      if (qErr || !qData || qData.length === 0) {
+      // Sanitized bank read (audit phase 3): no answer key to the browser.
+      const qData: any[] = await getPracticeBank({
+        classYear: classYear === "year_6" ? "year_6" : "year_9",
+        subject: assignment.subject || null,
+        topics: assignment.topics?.length ? assignment.topics : null,
+        limit: assignment.num_questions || 10,
+      }).catch(() => []);
+      if (qData.length === 0) {
         toast.info("No question snapshot found for this assignment.");
         return;
       }
 
-      const qIds = qData.map((q: any) => q.id);
-      const { data: optData } = await supabase.from(optionsTableName).select("*").in("question_id", qIds).order("display_order");
-      const optMap = (optData || []).reduce((acc: any, opt: any) => {
-        if (!acc[opt.question_id]) acc[opt.question_id] = [];
-        acc[opt.question_id].push(opt);
-        return acc;
-      }, {});
+      const optMap: Record<string, any[]> = {};
+      qData.forEach((q: any) => {
+        optMap[q.id] = (q.options || []).map((o: any) => ({ text: o.text, image_url: o.image_url }));
+      });
 
       const fallbackQuestions = qData.map((q: any) => {
         const opts = optMap[q.id] || [];
-        const corrIdx = opts.findIndex((o: any) => o.is_correct);
+        // Correct answer is not present in the sanitized bank (audit phase 3);
+        // review correctness comes from the snapshot / server answers only.
+        const corrIdx = -1;
         return {
           id: q.id,
           question: q.question_text,
-          options: opts.map((o: any) => ({ text: o.option_text, image_url: o.image_url || null })),
+          options: opts.map((o: any) => ({ text: o.text, image_url: o.image_url || null })),
           correctAnswer: corrIdx >= 0 ? corrIdx : 0,
           explanation: q.explanation || "No explanation provided.",
           subject: q.subject,
