@@ -1046,6 +1046,7 @@ export type Database = {
       }
       quiz_session_answers: {
         Row: {
+          answered_at: string
           created_at: string
           graded: boolean
           id: string
@@ -1056,6 +1057,7 @@ export type Database = {
           time_spent_ms: number
         }
         Insert: {
+          answered_at?: string
           created_at?: string
           graded?: boolean
           id?: string
@@ -1066,6 +1068,7 @@ export type Database = {
           time_spent_ms?: number
         }
         Update: {
+          answered_at?: string
           created_at?: string
           graded?: boolean
           id?: string
@@ -1898,6 +1901,10 @@ export type Database = {
       expire_stale_arena_challenges: { Args: never; Returns: number }
       finalize_admin_creation: {
         Args: { _invitation_id: string; _user_id: string }
+        Returns: Json
+      }
+      finalize_quiz_session: {
+        Args: { p_awards: Json; p_session_id: string }
         Returns: Json
       }
       find_duplicate_question_clusters: {
