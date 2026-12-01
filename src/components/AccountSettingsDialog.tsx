@@ -48,16 +48,16 @@ export const AccountSettingsDialog = ({ open, onOpenChange }: AccountSettingsDia
       setCurrentParentId(studentData.parent_id);
       setCurrentSchoolId(studentData.school_id);
 
-      // If school is connected, get school name
+      // If school is connected, get school name via the SECURITY DEFINER RPC
+      // (schools is no longer directly readable by non-admin roles).
       if (studentData.school_id) {
-        const { data: schoolData } = await supabase
-          .from("schools")
-          .select("school_name")
-          .eq("id", studentData.school_id)
-          .single();
-
-        if (schoolData) {
-          setSchoolName(schoolData.school_name);
+        const { data: schoolRows, error: schoolErr } = await supabase.rpc(
+          "get_school_names",
+          { p_school_id: studentData.school_id }
+        );
+        if (!schoolErr) {
+          const schoolName = (schoolRows as Array<{ school_name: string | null }> | null)?.[0]?.school_name;
+          if (schoolName) setSchoolName(schoolName);
         }
       }
     } catch (error: unknown) {
