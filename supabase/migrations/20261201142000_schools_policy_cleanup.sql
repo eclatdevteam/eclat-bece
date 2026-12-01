@@ -1,0 +1,26 @@
+-- =====================================================================
+-- Phase 4.1 (closes audit finding 2.9, re-opened 2026-12-01):
+-- Remove the live permissive SELECT policy on public.schools.
+--
+-- Root cause: Supabase grants table-level SELECT on public.schools to
+-- authenticated (verified in information_schema.role_table_grants), so
+-- the Phase 4 column-level REVOKEs (20261130110000) were no-ops.
+-- Meanwhile, a permissive policy named "Authenticated users can view
+-- schools" (FOR SELECT TO authenticated USING (true)) remained live on
+-- public.schools, exposing school_code, user_id, address, and
+-- contact_email for every school to any authenticated user.
+--
+-- Remaining read paths (verified in pg_policies & src/ call-site sweep):
+--   * "Schools can view own record"  USING (auth.uid() = user_id)
+--   * "Admins can view all schools"  USING (active admin check)
+--   * public.get_school_names()      SECURITY DEFINER RPC (20261201090000)
+--
+-- ROLLBACK (recreates the exposure — only roll back knowingly):
+--   CREATE POLICY "Authenticated users can view schools"
+--     ON public.schools
+--     FOR SELECT
+--     TO authenticated
+--     USING (true);
+-- =====================================================================
+
+DROP POLICY IF EXISTS "Authenticated users can view schools" ON public.schools;
