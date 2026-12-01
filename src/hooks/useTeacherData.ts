@@ -63,13 +63,16 @@ async function fetchTeacherDataset(userId: string): Promise<TeacherDataset> {
   if (teacherErr) throw teacherErr;
   if (!teacher) throw new Error("Teacher record not found. Contact your school administrator.");
 
-  // 2. School name + all of the school's classes (RLS: school-scoped)
-  const [schoolRes, classesRes] = await Promise.all([
-    supabase.from("schools").select("school_name").eq("id", teacher.school_id).maybeSingle(),
+  // 2. School name + all of the school's classes (RLS: school-scoped).
+  // School name comes from the SECURITY DEFINER RPC — the schools table is
+  // no longer directly readable by non-admin roles (RLS recursion hotfix).
+  const [schoolRpcRes, classesRes] = await Promise.all([
+    supabase.rpc("get_school_names", { p_school_id: teacher.school_id }),
     supabase.from("school_classes").select("id, name, level, class_year").eq("school_id", teacher.school_id),
   ]);
-  if (schoolRes.error) throw schoolRes.error;
+  if (schoolRpcRes.error) throw schoolRpcRes.error;
   if (classesRes.error) throw classesRes.error;
+  const schoolName = (schoolRpcRes.data as Array<{ school_name: string | null }> | null)?.[0]?.school_name ?? null;
 
   const classes = (classesRes.data || []) as Array<{ id: string; name: string; level: string; class_year: string | null }>;
   const classNames = new Map(classes.map((c) => [c.id, c.name]));
@@ -156,7 +159,7 @@ async function fetchTeacherDataset(userId: string): Promise<TeacherDataset> {
       email: teacher.email,
       status: teacher.status,
     },
-    schoolName: schoolRes.data?.school_name || null,
+    schoolName: schoolName || null,
     classes,
     students,
     assignments,

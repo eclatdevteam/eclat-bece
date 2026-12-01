@@ -1956,6 +1956,12 @@ export type Database = {
           score_total: number
         }[]
       }
+      // NOTE: hand-declared for the RLS recursion hotfix (migration not yet
+      // applied; CLI token unavailable for types:regen). Replaced by regen.
+      get_school_names: {
+        Args: { p_school_id?: string }
+        Returns: { id: string; school_name: string | null }[]
+      }
       get_practice_bank: {
         Args: {
           p_class_year: string
