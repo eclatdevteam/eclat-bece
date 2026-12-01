@@ -7,6 +7,7 @@ import { Progress } from "@/components/ui/progress";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { getPracticeBank } from "@/services/quizSession";
 import { formatDistanceToNow } from "date-fns";
 import { getBadgeLevel, BadgeLevel } from "@/components/WinnerBadge";
 import { calculateStudentLevel } from "@/services/gamification/levelEngine";
@@ -51,12 +52,12 @@ export default function StudentDashboardOverview() {
 
       let availableQuestionsCount = 0;
       if (studentData?.class_year) {
-        const tableName: "quiz_questions_year6" | "quiz_questions_year9" =
-          studentData.class_year === "year_6" ? "quiz_questions_year6" : "quiz_questions_year9";
-        const { count: questionsCount } = await supabase
-          .from(tableName)
-          .select("*", { count: "exact", head: true });
-        availableQuestionsCount = questionsCount ?? 0;
+        // Sanitized RPC count (audit phase 3): no direct table reads.
+        const bank = await getPracticeBank({
+          classYear: studentData.class_year === "year_6" ? "year_6" : "year_9",
+          limit: 500,
+        });
+        availableQuestionsCount = bank.length;
       }
 
       return {

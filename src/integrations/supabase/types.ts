@@ -392,7 +392,7 @@ export type Database = {
       }
       email_verification_codes: {
         Row: {
-          code: string
+          code_hash: string | null
           created_at: string
           expires_at: string
           failed_attempts: number | null
@@ -401,7 +401,7 @@ export type Database = {
           verified: boolean | null
         }
         Insert: {
-          code: string
+          code_hash?: string | null
           created_at?: string
           expires_at: string
           failed_attempts?: number | null
@@ -410,7 +410,7 @@ export type Database = {
           verified?: boolean | null
         }
         Update: {
-          code?: string
+          code_hash?: string | null
           created_at?: string
           expires_at?: string
           failed_attempts?: number | null
@@ -1046,6 +1046,7 @@ export type Database = {
       }
       quiz_session_answers: {
         Row: {
+          answered_at: string
           created_at: string
           graded: boolean
           id: string
@@ -1056,6 +1057,7 @@ export type Database = {
           time_spent_ms: number
         }
         Insert: {
+          answered_at?: string
           created_at?: string
           graded?: boolean
           id?: string
@@ -1066,6 +1068,7 @@ export type Database = {
           time_spent_ms?: number
         }
         Update: {
+          answered_at?: string
           created_at?: string
           graded?: boolean
           id?: string
@@ -1900,6 +1903,10 @@ export type Database = {
         Args: { _invitation_id: string; _user_id: string }
         Returns: Json
       }
+      finalize_quiz_session: {
+        Args: { p_awards: Json; p_session_id: string }
+        Returns: Json
+      }
       find_duplicate_question_clusters: {
         Args: {
           p_class_year: string
@@ -1949,8 +1956,25 @@ export type Database = {
           score_total: number
         }[]
       }
+      get_practice_bank: {
+        Args: {
+          p_class_year: string
+          p_limit?: number
+          p_question_ids?: string[]
+          p_subject?: string
+          p_topics?: string[]
+        }
+        Returns: Json
+      }
       get_public_leaderboard: { Args: never; Returns: Json }
       get_required_ep_for_level: { Args: { p_level: number }; Returns: number }
+      get_school_names: {
+        Args: { p_school_id?: string }
+        Returns: {
+          id: string
+          school_name: string
+        }[]
+      }
       get_student_duel_challenges: {
         Args: { p_limit?: number }
         Returns: {

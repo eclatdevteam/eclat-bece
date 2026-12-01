@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 
 import { corsHeaders, preflight } from "../_shared/cors.ts"
+import { escapeHtml } from "../_shared/email.ts"
 
 // Per-request CORS headers (set at the top of the handler below).
 let cors: Record<string, string> = {}
@@ -138,10 +139,10 @@ serve(async (req) => {
   </div>
   
   <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e5e7eb;">
-    <p style="font-size: 16px; margin-bottom: 20px;">Hello <strong>${invitation.full_name}</strong>,</p>
+    <p style="font-size: 16px; margin-bottom: 20px;">Hello <strong>${escapeHtml(invitation.full_name)}</strong>,</p>
     
     <p style="font-size: 16px; margin-bottom: 20px;">
-      <strong>${inviterName}</strong> has invited you to become an administrator on the <strong>Éclat Platform</strong>.
+      <strong>${escapeHtml(inviterName)}</strong> has invited you to become an administrator on the <strong>Éclat Platform</strong>.
     </p>
     
     <p style="font-size: 14px; margin-bottom: 20px; color: #6b7280;">

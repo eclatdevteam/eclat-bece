@@ -3,7 +3,9 @@
  *
  * Correctness is graded server-side (submit_quiz_answer) and the EP pipeline
  * runs in the complete-quiz-session Edge Function. Questions are delivered
- * without correct answers; per-question feedback comes from the grading RPC.
+ * by start_quiz_session WITHOUT correct answers (no is_correct, no
+ * correct_answer, no explanation up front); per-question feedback comes
+ * from the grading RPC.
  */
 import { supabase } from "@/integrations/supabase/client";
 import type {
@@ -12,6 +14,23 @@ import type {
 import type { PointBreakdownItem } from "@/services/gamification/types";
 
 export type QuizSessionMode = "practice" | "daily_challenge" | "duel";
+
+export interface SanitizedQuizOption {
+  text: string;
+  image_url: string | null;
+  display_order: number | null;
+}
+
+export interface SanitizedQuizQuestion {
+  id: string;
+  question_text: string;
+  subject: string;
+  topic: string | null;
+  difficulty: string | null;
+  image_url: string | null;
+  passage: { title: string | null; passage_text: string } | null;
+  options: SanitizedQuizOption[] | null;
+}
 
 export interface StartSessionParams {
   mode: QuizSessionMode;
@@ -47,7 +66,7 @@ export interface CompleteSessionResult {
 
 export async function startQuizSession(
   params: StartSessionParams
-): Promise<string> {
+): Promise<{ sessionId: string; questions: SanitizedQuizQuestion[] }> {
   const { data, error } = await supabase.rpc("start_quiz_session", {
     p_mode: params.mode,
     p_question_ids: params.questionIds,
@@ -59,11 +78,13 @@ export async function startQuizSession(
   if (error) {
     throw error;
   }
-  const result = data as unknown as { session_id?: string } | null;
+  const result = data as unknown as
+    | { session_id?: string; questions?: SanitizedQuizQuestion[] }
+    | null;
   if (!result?.session_id) {
     throw new Error("Failed to start quiz session");
   }
-  return result.session_id;
+  return { sessionId: result.session_id, questions: result.questions ?? [] };
 }
 
 export async function submitQuizAnswer(
@@ -82,6 +103,35 @@ export async function submitQuizAnswer(
     throw error;
   }
   return data as unknown as SubmitAnswerResult;
+}
+
+export interface PracticeBankQuestion extends SanitizedQuizQuestion {}
+
+/**
+ * Sanitized question-bank reads for non-admin UIs (subject browsing, topic
+ * counts, assignment-review fallbacks). Returns questions WITHOUT
+ * is_correct / correct_answer / explanation — the answer key never travels
+ * to the browser (audit phase 3).
+ */
+export async function getPracticeBank(params: {
+  classYear: "year_6" | "year_9";
+  subject?: string | null;
+  topics?: string[] | null;
+  questionIds?: string[] | null;
+  limit?: number;
+}): Promise<PracticeBankQuestion[]> {
+  const { data, error } = await supabase.rpc("get_practice_bank", {
+    p_class_year: params.classYear,
+    p_subject: params.subject ?? null,
+    p_topics: params.topics ?? null,
+    p_question_ids: params.questionIds ?? null,
+    p_limit: params.limit ?? 100,
+  });
+  if (error) {
+    throw error;
+  }
+  const result = data as unknown as { questions?: PracticeBankQuestion[] } | null;
+  return result?.questions ?? [];
 }
 
 export async function completeQuizSession(

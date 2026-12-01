@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { getPracticeBank } from "@/services/quizSession";
 
 interface TopicCount {
   subject: string;
@@ -59,14 +60,13 @@ export default function StudentPractice() {
       const counts: Record<string, number> = {};
       await Promise.all(
         activeSubjectList.map(async (sub) => {
-          const { count, error } = await supabase
-            .from(tableName)
-            .select("*", { count: 'exact', head: true })
-            .eq("subject", sub.name);
-          
-          if (!error && count !== null) {
-            counts[sub.name] = count;
-          }
+          // Sanitized RPC count (audit phase 3): no direct table reads.
+          const bank = await getPracticeBank({
+            classYear: classYear === "year_6" ? "year_6" : "year_9",
+            subject: sub.name,
+            limit: 500,
+          });
+          counts[sub.name] = bank.length;
         })
       );
       setSubjectCounts(counts);

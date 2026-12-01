@@ -166,7 +166,10 @@ export const fetchLeaderboardData = async (userId?: string): Promise<Leaderboard
     // 2. Fallback to querying student_gamification_profile directly
     const { data: studentsData } = await supabase.from("students").select("id, user_id, school_id");
     const { data: profilesData } = await supabase.from("profiles").select("id, full_name, username, avatar_url");
-    const { data: schoolsData } = await supabase.from("schools").select("id, school_name");
+    // School names via SECURITY DEFINER RPC — the schools table is no longer
+    // directly readable by non-admin roles (RLS recursion hotfix, 2026-12-01).
+    const { data: schoolsRpc } = await supabase.rpc("get_school_names");
+    const schoolsData = (schoolsRpc ?? []) as Array<{ id: string; school_name: string | null }> | null;
     const { data: gameProfiles } = await supabase.from("student_gamification_profile").select("*");
 
     const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);

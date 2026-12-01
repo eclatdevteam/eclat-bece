@@ -142,7 +142,10 @@ serve(async (req) => {
       };
     });
 
-    // --- Points with per-question anti-gaming (real timings at last!) -----
+    // --- Points with per-question anti-gaming ---
+    // Timings are SERVER-derived (submit_quiz_answer computes time_spent_ms
+    // from wall-clock deltas between recorded answers — audit phase 5,
+    // finding 2.6). Client-reported ms is no longer stored or trusted.
     const evaluatedQuestions = sessionQuestions.map((q) => {
       const agEval = evaluateQuestionAttemptAntiGaming({
         timeSpentSeconds: q.timeSpentSeconds,
@@ -348,74 +351,58 @@ serve(async (req) => {
       });
     }
 
-    // --- Persist: quiz_results ---------------------------------------------
+    // Level from the post-session lifetime total (engine-computed).
+    const newLifetimeEP = Number(profile?.lifetime_ep || 0) + netSessionEP;
+    const levelOutcome: StudentLevelInfo = calculateStudentLevel(newLifetimeEP);
+
+    // --- Persist: ONE atomic RPC (audit phase 5, finding 2.7) --------------
+    // finalize_quiz_session claims the session (status -> 'completing',
+    // the double-complete guard), then writes quiz_results + ledger +
+    // profile + cohort points + assignment completion + final status in a
+    // single transaction. Any failure rolls back ALL of it — no more
+    // half-awarded sessions.
+    const finalizePayload = {
+      netSessionEP,
+      ledgerEntries: ledgerEntries.map((entry) => ({
+        amount: entry.amount,
+        source_type: entry.source_type,
+        metadata: entry.metadata ?? null,
+      })),
+      profileUpdates: {
+        current_level: levelOutcome.level,
+        streak_count: streakEval.newState.currentStreak,
+        longest_streak: streakEval.newState.longestStreak,
+        last_qualifying_date: streakEval.newState.lastQualifyingDate,
+        streak_shields: streakEval.newState.streakShields,
+        ...(session.mode === "daily_challenge" || dailyChallengeOutcome?.eligible
+          ? { last_daily_challenge_date: todayUTC }
+          : {}),
+      },
+    };
+
+    const { data: finalizeResult, error: finalizeErr } = await admin.rpc(
+      "finalize_quiz_session",
+      { p_session_id: sessionId, p_awards: finalizePayload }
+    );
+    if (finalizeErr) {
+      // The RPC raises SESSION_ALREADY_COMPLETED for double submits —
+      // surface it as a 409 instead of a 500.
+      const alreadyCompleted = /SESSION_ALREADY_COMPLETED/.test(finalizeErr.message);
+      return json(
+        { error: alreadyCompleted ? "Session already completed" : finalizeErr.message },
+        alreadyCompleted ? 409 : 500
+      );
+    }
+
+    // quiz_results identity for the outcome payload + ledger references.
+    const quizResultId = (finalizeResult as { quizResultId?: string } | null)?.quizResultId ?? null;
     const correctCount = sessionQuestions.filter((q) => q.isCorrect).length;
     const percentage =
       sessionQuestions.length > 0 ? Math.round((correctCount / sessionQuestions.length) * 100) : 0;
 
-    const { data: quizResult, error: quizErr } = await admin
-      .from("quiz_results")
-      .insert({
-        student_id: student.id,
-        subject: session.mode === "daily_challenge" ? "Daily Challenge" : subject,
-        score: percentage,
-        total_questions: sessionQuestions.length,
-        correct_answers: correctCount,
-      })
-      .select("id")
-      .single();
-    if (quizErr) throw quizErr;
-
-    for (const entry of ledgerEntries) {
-      entry.reference_id = quizResult?.id ?? null;
-    }
-    if (ledgerEntries.length > 0) {
-      const { error: ledgerErr } = await admin.from("student_points_ledger").insert(ledgerEntries);
-      if (ledgerErr) throw ledgerErr;
-    }
-
-    // --- Persist: profile ---------------------------------------------------
-    const newLifetimeEP = Number(profile?.lifetime_ep || 0) + netSessionEP;
-    const levelOutcome: StudentLevelInfo = calculateStudentLevel(newLifetimeEP);
-    const profileUpdates: Record<string, unknown> = {
-      student_id: student.id,
-      lifetime_ep: newLifetimeEP,
-      current_level: levelOutcome.level,
-      weekly_ep: Number(profile?.weekly_ep || 0) + netSessionEP,
-      monthly_ep: Number(profile?.monthly_ep || 0) + netSessionEP,
-      streak_count: streakEval.newState.currentStreak,
-      longest_streak: streakEval.newState.longestStreak,
-      last_qualifying_date: streakEval.newState.lastQualifyingDate,
-      streak_shields: streakEval.newState.streakShields,
-      updated_at: new Date().toISOString(),
-    };
-    if (session.mode === "daily_challenge" || dailyChallengeOutcome?.eligible) {
-      profileUpdates.last_daily_challenge_date = todayUTC;
-    }
-
-    const { error: profileErr } = await admin
-      .from("student_gamification_profile")
-      .upsert(profileUpdates, { onConflict: "student_id" });
-    if (profileErr) throw profileErr;
-
-    // --- Persist: cohort points + assignment completion ---------------------
-    await admin.rpc("update_student_cohort_points", {
-      p_student_id: student.id,
-      p_additional_ep: netSessionEP,
-    });
-
-    if (session.assignment_id) {
-      const { error: assignErr } = await admin
-        .from("practice_assignments")
-        .update({
-          status: "completed",
-          score: percentage,
-          completed_at: new Date().toISOString(),
-        })
-        .eq("id", session.assignment_id);
-      if (assignErr) throw assignErr;
-
-      if (session.subject) {
+    // --- Notifications: best-effort, AFTER the transaction (non-critical) ---
+    if (session.assignment_id && session.subject) {
+      try {
         const { data: studentProfile } = await admin
           .from("profiles")
           .select("full_name")
@@ -441,14 +428,10 @@ serve(async (req) => {
             });
           }
         }
+      } catch (notifyErr) {
+        console.warn("Assignment-completed notification failed (non-blocking):", notifyErr);
       }
     }
-
-    // --- Mark session complete ----------------------------------------------
-    await admin
-      .from("quiz_sessions")
-      .update({ status: "completed", completed_at: new Date().toISOString() })
-      .eq("id", sessionId);
 
     // Per-question answer key so the client can build review snapshots without
     // ever having received the answers up front.
@@ -479,7 +462,7 @@ serve(async (req) => {
 
     return json({
       outcome: {
-        quizResultId: quizResult?.id,
+        quizResultId,
         pointResult,
         masteryOutcome,
         streakOutcome: {

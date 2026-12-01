@@ -25,9 +25,45 @@ vi.mock("sonner", () => ({
 }));
 
 // The services layer is the seam: mock the RPC wrappers and let the component
-// logic (session start → answer → grade) run for real.
+// logic (session start → answer → grade) run for real. Phase 3 changed
+// startQuizSession to return { sessionId, questions } (sanitized payload from
+// the server) and added getPracticeBank for the id-selection step.
 vi.mock("@/services/quizSession", () => ({
-  startQuizSession: vi.fn().mockResolvedValue("session-1"),
+  startQuizSession: vi.fn().mockResolvedValue({
+    sessionId: "session-1",
+    questions: [
+      {
+        id: "q-1",
+        question_text: "What is 2 + 3?",
+        subject: "Mathematics",
+        topic: "Algebra",
+        difficulty: "medium",
+        image_url: null,
+        passage: null,
+        options: [
+          { text: "4", image_url: null, display_order: 0 },
+          { text: "5", image_url: null, display_order: 1 },
+          { text: "6", image_url: null, display_order: 2 },
+        ],
+      },
+    ],
+  }),
+  getPracticeBank: vi.fn().mockResolvedValue([
+    {
+      id: "q-1",
+      question_text: "What is 2 + 3?",
+      subject: "Mathematics",
+      topic: "Algebra",
+      difficulty: "medium",
+      image_url: null,
+      passage: null,
+      options: [
+        { text: "4", image_url: null, display_order: 0 },
+        { text: "5", image_url: null, display_order: 1 },
+        { text: "6", image_url: null, display_order: 2 },
+      ],
+    },
+  ]),
   submitQuizAnswer: vi.fn().mockResolvedValue({
     is_correct: true,
     correct_index: 1,
@@ -110,31 +146,14 @@ const setSingle = (table: string, single: unknown) =>
 const setList = (table: string, list: unknown) =>
   mockModule.__setTableData(table, { list });
 
-function makeQuestion(id: string, text: string) {
-  return { id, question_text: text, explanation: "Expl.", difficulty: "medium", subject: "Mathematics", topic: "Algebra", image_url: null, passage: null };
-}
-
-function makeOptions(questionId: string, optionTexts: string[]) {
-  return optionTexts.map((t, i) => ({
-    id: `${questionId}-opt-${i}`,
-    question_id: questionId,
-    option_text: t,
-    display_order: i,
-    image_url: null,
-  }));
-}
-
 // --------------------------------------------------------------------------
 
 describe("QuizPage (quiz answer submission smoke)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // student class year → year_9 tables
+    // student class year → year_9 cohort (question content now arrives from
+    // the mocked startQuizSession / getPracticeBank RPC seam)
     setSingle("students", { class_year: "year_9" });
-    // question IDs query (thenable)
-    setList("quiz_questions_year9", [makeQuestion("q-1", "What is 2 + 3?")]);
-    // options fetch (ordered by display_order)
-    setList("quiz_options_year9", makeOptions("q-1", ["4", "5", "6"]));
   });
 
   it("starts a server session, renders the question, and grades an answer through the RPC", async () => {

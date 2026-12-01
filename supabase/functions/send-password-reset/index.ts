@@ -6,6 +6,7 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 
 import { corsHeaders, preflight } from "../_shared/cors.ts"
+import { escapeHtml } from "../_shared/email.ts"
 
 // Per-request CORS headers (set at the top of the handler below).
 let cors: Record<string, string> = {}
@@ -130,7 +131,7 @@ serve(async (req) => {
     <!-- Body -->
     <div style="padding: 32px 24px;">
       <p style="font-size: 15px; color: #334155; margin-top: 0;">
-        Hello <strong>${isAdmin ? adminName : 'there'}</strong>,
+        Hello <strong>${isAdmin ? escapeHtml(adminName) : 'there'}</strong>,
       </p>
       
       <p style="font-size: 14px; color: #475569; line-height: 1.6;">
