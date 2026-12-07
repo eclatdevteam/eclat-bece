@@ -21,7 +21,7 @@
 
 ### 2.1 Dashboard Drift (Live Policies Absent from `supabase/migrations/`)
 
-> **CRITICAL SECURITY FINDING:** `public.subscriptions` has a live policy `"Service role can manage subscriptions"` created outside migrations with `cmd = ALL`, `roles = {public}`, `qual = true`, `with_check = true`. Because `TO service_role` was omitted, Postgres defaulted to `TO public` (granting `anon` and `authenticated` full read/write/delete access to `subscriptions`). Recommend dropping this policy immediately (`service_role` bypasses RLS natively and does not need a policy).
+> **CRITICAL SECURITY FINDING (Remediated in `20261207213000_subscriptions_rls_cleanup.sql`):** `public.subscriptions` had a live policy `"Service role can manage subscriptions"` created outside migrations with `cmd = ALL`, `roles = {public}`, `qual = true`, `with_check = true`. Because `TO service_role` was omitted, Postgres defaulted to `TO public` (granting `anon` and `authenticated` full read/write/delete access to `subscriptions`). `20261207213000_subscriptions_rls_cleanup.sql` drops this policy (`service_role` bypasses RLS natively), scopes `"Parents can view own subscriptions"` to `TO authenticated`, and revokes client write/anon privileges.
 
 | Table | Policy Name | Cmd | Roles | USING (`qual`) | Recommendation |
 | --- | --- | --- | --- | --- | --- |
