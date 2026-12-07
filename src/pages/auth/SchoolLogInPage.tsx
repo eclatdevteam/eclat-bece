@@ -8,6 +8,7 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { z } from "zod";
 import { getSafeErrorMessage } from "@/lib/errorUtils";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import eclatlLogo from "@/assets/logo.png";
 
 const loginSchema = z.object({
@@ -152,40 +153,6 @@ export default function SchoolLogInPage() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    try {
-      setIsLoading(true);
-      localStorage.setItem("pendingRole", "school");
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?role=school`,
-          queryParams: {
-            access_type: "offline",
-            prompt: "select_account",
-          },
-        },
-      });
-
-      if (error) {
-        toast({
-          title: "Google Sign-In Failed",
-          description: getSafeErrorMessage(error),
-          variant: "destructive",
-        });
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: getSafeErrorMessage(error),
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-slate-100 px-4 py-8 font-sans text-slate-900 dark:bg-[#081328] dark:text-[#dce7ff]">
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
@@ -225,7 +192,7 @@ export default function SchoolLogInPage() {
             </button>
           </form>
 
-          <button type="button" onClick={handleGoogleLogin} disabled={isLoading} className="mt-3 flex h-9 w-full items-center justify-center gap-2 border border-slate-300 bg-slate-50 text-[12px] font-bold tracking-[1px] text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#2a3a53] dark:bg-[#111b30] dark:text-[#dce7ff] dark:hover:bg-[#1a2a42]">Continue with Google</button>
+          <GoogleAuthButton role="school" mode="login" disabled={isLoading} />
         </section>
 
         <div className="mt-4 w-full max-w-[330px] animate-fade-in text-center">
