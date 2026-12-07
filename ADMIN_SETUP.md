@@ -29,7 +29,7 @@ Run the following SQL in the Supabase SQL Editor:
 
 DO $$
 DECLARE
-  v_user_id UUID := 'd8ef2eb0-d577-457d-827c-7c2e0c075fdf';
+  v_user_id UUID := '<YOUR-USER-UUID>';
   v_full_name TEXT := 'Solab Academy';
   v_admin_id UUID;
 BEGIN

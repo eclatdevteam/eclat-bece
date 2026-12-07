@@ -141,7 +141,7 @@ If your changes involve new tables, columns, RLS policies, or stored procedures:
      ```
 3. **Execute against Supabase**:
    ```bash
-   npx supabase db query --linked -f supabase/migrations/<file_name>.sql
+   npx supabase db query --remote -f supabase/migrations/<file_name>.sql
    ```
 4. **Regenerate TypeScript Types**:
    ```bash
