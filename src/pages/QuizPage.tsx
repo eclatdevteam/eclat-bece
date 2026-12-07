@@ -494,6 +494,9 @@ export default function QuizPage() {
 
         // Sanitized bank read via RPC (audit phase 3): ids only need to come
         // back for selection; the answer key never reaches the browser.
+        // For Daily Challenge, request exactly fetchLimit (10) so the RPC's
+        // round-robin subject stratification covers every cohort subject
+        // without over-fetching 500 questions and discarding 490.
         let bankQuestions: PracticeBankQuestion[];
         try {
           bankQuestions = await getPracticeBank({
@@ -501,7 +504,7 @@ export default function QuizPage() {
             subject: duelQuestionIds.length > 0 ? null : (fetchSubject || null),
             topics: duelQuestionIds.length > 0 ? null : (fetchTopics.length > 0 ? fetchTopics : null),
             questionIds: duelQuestionIds.length > 0 ? duelQuestionIds : null,
-            limit: 500,
+            limit: isDailyChallenge ? fetchLimit : 500,
           });
         } catch (bankErr) {
           console.error("Error fetching question ids:", bankErr);
@@ -761,6 +764,7 @@ export default function QuizPage() {
       // pipeline and updates the league cohort. The client no longer computes
       // or writes any gamification data.
       const answerKey: Record<string, { is_correct: boolean; correct_index: number | null }> = {};
+      let sessionCompleted = false;
       try {
         const outcome = await completeQuizSession(quizSessionId);
         for (const entry of outcome.questionAnswerKey ?? []) {
@@ -790,6 +794,7 @@ export default function QuizPage() {
           const cd = getDailyChallengeCountdown();
           setDailyChallengeCountdown(cd.formattedCountdown);
         }
+        sessionCompleted = true;
       } catch (gameErr) {
         console.error("Error completing quiz session:", gameErr);
         toast.error("Your session was saved but scoring failed. Please contact support if points are missing.");
@@ -844,7 +849,9 @@ export default function QuizPage() {
       }
 
       clearSessionCache();
-      toast.success("Quiz results saved! 🎉");
+      if (sessionCompleted) {
+        toast.success("Quiz results saved! 🎉");
+      }
     } catch (error) {
       console.error("Error:", error);
     }

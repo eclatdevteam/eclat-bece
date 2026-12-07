@@ -128,7 +128,15 @@ export function SchoolAddTeacherDialog({
         .select("id")
         .single();
 
-      if (error) throw error;
+      if (error) {
+        if (error.code === "23505") {
+          const duplicateMsg = "Another teacher at this school already uses that email address.";
+          setEmailError(duplicateMsg);
+          toast.error(duplicateMsg);
+          return;
+        }
+        throw error;
+      }
       teacherRowId = teacherRow?.id || null;
 
       // Provision the login account (create-and-link) when requested.

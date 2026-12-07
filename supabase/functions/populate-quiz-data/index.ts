@@ -42,25 +42,32 @@ serve(async (req) => {
       );
     }
 
-    // Check if user is an admin using the is_admin function
-    const { data: isAdmin, error: adminCheckError } = await userClient.rpc('is_admin', { _user_id: user.id });
+    // Check if user is a super admin using the is_super_admin function (audit finding 3.14)
+    const { data: isSuperAdmin, error: adminCheckError } = await userClient.rpc('is_super_admin', { _user_id: user.id });
     if (adminCheckError) {
-      console.log('Failed to check admin status:', adminCheckError.message);
+      console.log('Failed to check super admin status:', adminCheckError.message);
       return new Response(
-        JSON.stringify({ error: 'Failed to verify admin status' }),
+        JSON.stringify({ error: 'Failed to verify super admin status' }),
         { headers: { ...cors, 'Content-Type': 'application/json' }, status: 500 }
       );
     }
 
-    if (!isAdmin) {
-      console.log('User is not an admin:', user.id);
+    if (!isSuperAdmin) {
+      console.log('User is not a super admin:', user.id);
       return new Response(
-        JSON.stringify({ error: 'Forbidden - Admin access required' }),
+        JSON.stringify({ error: 'Forbidden - Super admin access required' }),
         { headers: { ...cors, 'Content-Type': 'application/json' }, status: 403 }
       );
     }
 
-    console.log('Admin authenticated:', user.id);
+    const { data: callerAdminId } = await userClient.rpc('get_admin_id', { _user_id: user.id });
+
+    const rawBody = await req.json().catch(() => ({}));
+    const dryRun = Boolean(
+      rawBody && typeof rawBody === 'object' && (rawBody as { dryRun?: unknown }).dryRun === true
+    );
+
+    console.log('Super admin authenticated:', user.id, 'dryRun:', dryRun);
     // ============ END AUTHENTICATION CHECK ============
 
     // Use service role client for database operations (bypasses RLS for admin operations)
@@ -444,6 +451,71 @@ serve(async (req) => {
       }
     ];
 
+    // Validate seed entries before counting or writing
+    const validateBatch = (
+      batchName: string,
+      items: Array<{
+        subject: string;
+        topic: string;
+        question_text: string;
+        correct_answer: string;
+        options: string[];
+      }>
+    ) => {
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        if (!item.subject || !item.topic || !item.question_text || !item.correct_answer) {
+          throw new Error(`Invalid seed item in ${batchName} at index ${idx}: missing required field`);
+        }
+        if (!Array.isArray(item.options) || item.options.length === 0 || !item.options.includes(item.correct_answer)) {
+          throw new Error(`Invalid seed item in ${batchName} at index ${idx}: options must include correct_answer`);
+        }
+      }
+    };
+
+    validateBatch('year6Questions', year6Questions);
+    validateBatch('year9Questions', year9Questions);
+
+    const wouldWrite = {
+      year6Questions: year6Questions.length,
+      year6Options: year6Questions.reduce((sum, q) => sum + q.options.length, 0),
+      year9Questions: year9Questions.length,
+      year9Options: year9Questions.reduce((sum, q) => sum + q.options.length, 0),
+    };
+
+    if (dryRun) {
+      const { error: auditErr } = await supabase.from('admin_audit_log').insert({
+        admin_id: callerAdminId ?? null,
+        action: 'populate_quiz_data',
+        resource_type: 'question',
+        details: {
+          caller_user_id: user.id,
+          dry_run: true,
+          counts: wouldWrite,
+        },
+      });
+
+      if (auditErr) {
+        console.error('Audit log write failed on dryRun populate_quiz_data:', auditErr);
+        return new Response(
+          JSON.stringify({ error: 'Audit log write failed' }),
+          { headers: { ...cors, 'Content-Type': 'application/json' }, status: 500 }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ dryRun: true, wouldWrite }),
+        { headers: { ...cors, 'Content-Type': 'application/json' }, status: 200 }
+      );
+    }
+
+    const written = {
+      year6Questions: 0,
+      year6Options: 0,
+      year9Questions: 0,
+      year9Options: 0,
+    };
+
     // Insert questions and options for Year 6
     console.log('Inserting Year 6 questions...');
     for (const q of year6Questions) {
@@ -461,6 +533,7 @@ serve(async (req) => {
         console.error('Error inserting Year 6 question:', questionError);
         continue;
       }
+      written.year6Questions += 1;
 
       // Insert options
       const optionsData = options.map((option, index) => ({
@@ -476,6 +549,8 @@ serve(async (req) => {
 
       if (optionsError) {
         console.error('Error inserting Year 6 options:', optionsError);
+      } else {
+        written.year6Options += optionsData.length;
       }
     }
 
@@ -496,6 +571,7 @@ serve(async (req) => {
         console.error('Error inserting Year 9 question:', questionError);
         continue;
       }
+      written.year9Questions += 1;
 
       // Insert options
       const optionsData = options.map((option, index) => ({
@@ -511,13 +587,34 @@ serve(async (req) => {
 
       if (optionsError) {
         console.error('Error inserting Year 9 options:', optionsError);
+      } else {
+        written.year9Options += optionsData.length;
       }
+    }
+
+    const { error: auditErr } = await supabase.from('admin_audit_log').insert({
+      admin_id: callerAdminId ?? null,
+      action: 'populate_quiz_data',
+      resource_type: 'question',
+      details: {
+        caller_user_id: user.id,
+        dry_run: false,
+        counts: written,
+      },
+    });
+
+    if (auditErr) {
+      console.error('Audit log write failed on populate_quiz_data:', auditErr);
+      return new Response(
+        JSON.stringify({ error: 'Audit log write failed' }),
+        { headers: { ...cors, 'Content-Type': 'application/json' }, status: 500 }
+      );
     }
 
     console.log('Quiz data populated successfully');
 
     return new Response(
-      JSON.stringify({ success: true, message: 'Quiz data populated successfully' }),
+      JSON.stringify({ success: true, dryRun: false, written, message: 'Quiz data populated successfully' }),
       { headers: { ...cors, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
