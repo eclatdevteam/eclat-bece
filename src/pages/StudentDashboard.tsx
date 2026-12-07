@@ -18,6 +18,7 @@ import { Separator } from "@/components/ui/separator";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getPracticeBank } from "@/services/quizSession";
+import { COHORT_TABLES, toCohortKey } from "@/lib/cohortTables";
 import { supabase } from "@/integrations/supabase/client";
 import { useTheme } from "next-themes";
 import logoDark from "@/assets/logo-dark.png";
@@ -82,14 +83,20 @@ export default function StudentDashboard() {
 
 
     // Fetch active subjects configured for this student's cohort
-    const { data: dbSubjects } = await (supabase.from("subjects" as any) as any)
+    const cohort = toCohortKey(studentData.class_year);
+    const { data: dbSubjects } = await supabase
+      .from("subjects")
       .select("name, icon, category")
-      .eq(studentData.class_year === "year_6" ? "available_year_6" : "available_year_9", true)
+      .eq(COHORT_TABLES[cohort].subjectFlag, true)
       .eq("is_active", true)
       .order("display_order", { ascending: true })
       .order("name", { ascending: true });
 
-    const activeList = (dbSubjects as Array<{ name: string; icon: string; category: string }>) || [];
+    const activeList = (dbSubjects || []).map((s) => ({
+      name: s.name,
+      icon: s.icon ?? "📚",
+      category: s.category ?? "core",
+    }));
     setCohortSubjects(activeList);
 
     const counts: Record<string, number> = {};

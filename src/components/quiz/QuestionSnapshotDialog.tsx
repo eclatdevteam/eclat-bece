@@ -28,7 +28,7 @@ export interface QuizOption {
   image_url?: string | null;
 }
 
-export interface Question {
+export interface SnapshotQuestion {
   id: string;
   question: string;
   options: QuizOption[];
@@ -40,16 +40,21 @@ export interface Question {
     title: string | null;
     passage_text: string;
   } | null;
+  question_number?: number;
+  userResponse?: number | null;
+  isCorrect?: boolean;
 }
+
+export type Question = SnapshotQuestion;
 
 interface QuestionSnapshotDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  questions: Question[];
+  questions: SnapshotQuestion[];
   userResponses: (number | null)[];
   answers: boolean[];
   initialIndex?: number;
-  onFlagQuestion?: (question: Question) => void;
+  onFlagQuestion?: (question: SnapshotQuestion) => void;
   flaggedQuestionIds?: string[];
   subjectName?: string;
   isParentView?: boolean;
@@ -110,16 +115,16 @@ export function QuestionSnapshotDialog({
 
   const currentQ = questions[currentIndex] || questions[0];
   const userChoice =
-    (currentQ as any).userResponse !== undefined
-      ? (currentQ as any).userResponse
+    currentQ.userResponse !== undefined
+      ? currentQ.userResponse
       : (userResponses[currentIndex] ?? null);
   const isCorrect =
-    (currentQ as any).isCorrect !== undefined
-      ? (currentQ as any).isCorrect
+    currentQ.isCorrect !== undefined
+      ? currentQ.isCorrect
       : (answers[currentIndex] ?? false);
   const isFlagged = flaggedQuestionIds.includes(currentQ.id);
 
-  const qNumber = (currentQ as any).question_number || currentIndex + 1;
+  const qNumber = currentQ.question_number || currentIndex + 1;
   const optionLetters = ["A", "B", "C", "D", "E", "F"];
 
   // Clean explanation text from redundant prefixes
@@ -193,11 +198,11 @@ export function QuestionSnapshotDialog({
             <div className="flex items-center gap-1.5 overflow-x-auto pt-3 pb-1 no-scrollbar">
               {questions.map((q, idx) => {
                 const ans =
-                  (q as any).isCorrect !== undefined
-                    ? (q as any).isCorrect
+                  q.isCorrect !== undefined
+                    ? q.isCorrect
                     : answers[idx];
                 const active = idx === currentIndex;
-                const pillNum = (q as any).question_number || idx + 1;
+                const pillNum = q.question_number || idx + 1;
                 return (
                   <button
                     key={idx}

@@ -28,12 +28,12 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
 const editRoleSchema = z.object({
-  isSuperAdmin: z.boolean().default(false),
-  canManageQuestions: z.boolean().default(true),
-  canManageFlags: z.boolean().default(false),
-  canManageCompetitions: z.boolean().default(true),
-  canManageUsers: z.boolean().default(false),
-  canViewAnalytics: z.boolean().default(true),
+  isSuperAdmin: z.boolean(),
+  canManageQuestions: z.boolean(),
+  canManageFlags: z.boolean(),
+  canManageCompetitions: z.boolean(),
+  canManageUsers: z.boolean(),
+  canViewAnalytics: z.boolean(),
 });
 
 interface AdminUser {
