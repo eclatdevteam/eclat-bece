@@ -172,7 +172,6 @@ export function SchoolAddTeacherDialog({
       if (teacherRowId && createLogin) {
         const { error: rollbackError } = await supabase.from("school_teachers").delete().eq("id", teacherRowId);
         if (rollbackError) console.error("Failed to roll back teacher row after error:", rollbackError);
-
       }
       toast.error(err.message || "Failed to register faculty member");
     } finally {
