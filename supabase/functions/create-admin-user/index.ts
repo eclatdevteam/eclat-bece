@@ -89,18 +89,29 @@ serve(async (req) => {
 
             // Upsert Profile (admins are provisioned confirmed; they have no
             // email verification flow)
-            await supabaseAdmin.from('profiles').upsert({
+            const { error: directProfileError } = await supabaseAdmin.from('profiles').upsert({
                 id: newUser.user.id,
                 email: payload.email,
                 full_name: payload.fullName,
                 email_verified: true
             }, { onConflict: 'id' })
 
+            if (directProfileError) {
+                await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
+                throw new Error(`Failed to create profile: ${directProfileError.message}`)
+            }
+
             // Add admin role
-            await supabaseAdmin.from('user_roles').insert({
+            const { error: directRoleError } = await supabaseAdmin.from('user_roles').insert({
                 user_id: newUser.user.id,
                 role: 'admin'
             })
+
+            if (directRoleError) {
+                await supabaseAdmin.from('profiles').delete().eq('id', newUser.user.id)
+                await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
+                throw new Error(`Failed to assign admin role: ${directRoleError.message}`)
+            }
 
             // Get caller's admin id
             const { data: callerAdminId } = await clientWithAuth.rpc('get_admin_id', { _user_id: callerUser.id })
@@ -126,12 +137,14 @@ serve(async (req) => {
                 .single()
 
             if (adminError) {
+                await supabaseAdmin.from('user_roles').delete().eq('user_id', newUser.user.id)
+                await supabaseAdmin.from('profiles').delete().eq('id', newUser.user.id)
                 await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
                 throw new Error(`Failed to create admin record: ${adminError.message}`)
             }
 
-            // Log action
-            await supabaseAdmin.rpc('log_admin_action', {
+            // Fail-closed audit log write (audit finding 3.3): roll back auth user + records on failure
+            const { error: directAuditError } = await supabaseAdmin.rpc('log_admin_action', {
                 _admin_id: callerAdminId || null,
                 _action: 'direct_admin_created',
                 _resource_type: 'admin',
@@ -141,6 +154,21 @@ serve(async (req) => {
                     is_super_admin: payload.isSuperAdmin
                 }
             })
+
+            if (directAuditError) {
+                console.error('Audit log write failed (directCreation), rolling back admin user:', directAuditError)
+                await supabaseAdmin.from('admins').delete().eq('id', adminRecord.id)
+                await supabaseAdmin.from('user_roles').delete().eq('user_id', newUser.user.id)
+                await supabaseAdmin.from('profiles').delete().eq('id', newUser.user.id)
+                await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
+                return new Response(
+                    JSON.stringify({ error: 'Audit log write failed' }),
+                    {
+                        headers: { ...cors, 'Content-Type': 'application/json' },
+                        status: 500,
+                    },
+                )
+            }
 
             return new Response(
                 JSON.stringify({
@@ -254,11 +282,41 @@ serve(async (req) => {
             .single()
 
         if (adminError) {
+            await supabaseAdmin.from('user_roles').delete().eq('user_id', newUser.user.id)
+            await supabaseAdmin.from('profiles').delete().eq('id', newUser.user.id)
             await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
             throw new Error(`Failed to create admin record: ${adminError.message}`)
         }
 
-        // 7. Mark invitation as accepted
+        // 7. Fail-closed audit log write (audit finding 3.3) BEFORE burning the invitation token
+        const { error: inviteAuditError } = await supabaseAdmin.rpc('log_admin_action', {
+            _admin_id: invitation.invited_by,
+            _action: 'admin_created_from_invitation',
+            _resource_type: 'admin',
+            _resource_id: adminRecord.id,
+            _details: {
+                invitation_token: token,
+                new_admin_email: invitation.target_email,
+                is_super_admin: invitation.is_super_admin
+            }
+        })
+
+        if (inviteAuditError) {
+            console.error('Audit log write failed (invitation), rolling back admin user:', inviteAuditError)
+            await supabaseAdmin.from('admins').delete().eq('id', adminRecord.id)
+            await supabaseAdmin.from('user_roles').delete().eq('user_id', newUser.user.id)
+            await supabaseAdmin.from('profiles').delete().eq('id', newUser.user.id)
+            await supabaseAdmin.auth.admin.deleteUser(newUser.user.id)
+            return new Response(
+                JSON.stringify({ error: 'Audit log write failed' }),
+                {
+                    headers: { ...cors, 'Content-Type': 'application/json' },
+                    status: 500,
+                },
+            )
+        }
+
+        // 8. Mark invitation as accepted
         await supabaseAdmin
             .from('admin_invitations')
             .update({
@@ -266,23 +324,6 @@ serve(async (req) => {
                 accepted_at: new Date().toISOString()
             })
             .eq('token', token)
-
-        // 8. Log the action
-        try {
-            await supabaseAdmin.rpc('log_admin_action', {
-                _admin_id: invitation.invited_by,
-                _action: 'admin_created_from_invitation',
-                _resource_type: 'admin',
-                _resource_id: adminRecord.id,
-                _details: {
-                    invitation_token: token,
-                    new_admin_email: invitation.target_email,
-                    is_super_admin: invitation.is_super_admin
-                }
-            })
-        } catch (logError) {
-            console.error('Error logging action:', logError)
-        }
 
         return new Response(
             JSON.stringify({
