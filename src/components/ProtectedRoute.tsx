@@ -208,9 +208,10 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
 
         // School onboarding gate: the school must complete its profile (school
         // name) before dashboard access. Gmail signups are routed to onboarding
-        // by the auth callback; anyone skipping it is sent back. Password-path
-        // schools provision with a name and pass straight through.
-        if (requiredRole === "school") {
+        // by the auth callback; anyone skipping it is sent back. Allow the
+        // /onboarding/school route itself to render so the admin can fill in
+        // their school name instead of hitting a blank-screen redirect loop.
+        if (requiredRole === "school" && window.location.pathname !== "/onboarding/school") {
           const { data: schoolProfile } = await supabase
             .from("schools")
             .select("school_name")

@@ -46,7 +46,7 @@ export function StudentSidebar() {
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 items-center border-b border-sidebar-border px-4">
-        <img src={logo} alt="Éclat" className="h-8 w-auto" />
+        <img src={logo} alt="Eclatapp" className="h-9 w-auto object-contain" />
       </div>
       <SidebarContent>
         <SidebarGroup>

@@ -217,4 +217,56 @@ describe("ProtectedRoute (auth gate smoke)", () => {
     expect(await screen.findByText("PORTAL CONTENT")).toBeInTheDocument();
     expect(screen.queryByText("WRONG LOGIN REDIRECT")).toBeNull();
   });
+
+  it("renders /onboarding/school when a Google-provisioned school has school_name = null (no blank-screen deadlock)", async () => {
+    window.history.replaceState({}, "", "/onboarding/school");
+    getSession.mockResolvedValue({ data: { session: { user } } });
+    setTable("profiles", { email_verified: true });
+    setTable("user_roles", { role: "school" });
+    setTable("schools", { school_name: null });
+
+    render(
+      <MemoryRouter initialEntries={["/onboarding/school"]}>
+        <Routes>
+          <Route
+            path="/onboarding/school"
+            element={
+              <ProtectedRoute requiredRole="school">
+                <div>SCHOOL ONBOARDING FORM</div>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("SCHOOL ONBOARDING FORM")).toBeInTheDocument();
+  });
+
+  it("redirects /dashboard/school to /onboarding/school when school_name is null", async () => {
+    window.history.replaceState({}, "", "/dashboard/school");
+    getSession.mockResolvedValue({ data: { session: { user } } });
+    setTable("profiles", { email_verified: true });
+    setTable("user_roles", { role: "school" });
+    setTable("schools", { school_name: null });
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard/school"]}>
+        <Routes>
+          <Route
+            path="/dashboard/school"
+            element={
+              <ProtectedRoute requiredRole="school">
+                <div>SCHOOL DASHBOARD</div>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/onboarding/school" element={<div>REDIRECTED TO ONBOARDING</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("REDIRECTED TO ONBOARDING")).toBeInTheDocument();
+    expect(screen.queryByText("SCHOOL DASHBOARD")).toBeNull();
+  });
 });

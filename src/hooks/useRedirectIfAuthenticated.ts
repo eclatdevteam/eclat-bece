@@ -33,6 +33,8 @@ export function useRedirectIfAuthenticated() {
           navigate("/dashboard/parent", { replace: true });
         } else if (role === "school") {
           navigate("/dashboard/school", { replace: true });
+        } else if (role === "teacher") {
+          navigate("/dashboard/teacher", { replace: true });
         } else if (role === "admin") {
           navigate("/admin", { replace: true });
         } else {

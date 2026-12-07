@@ -2,9 +2,7 @@ import { useState, useEffect } from "react";
 import { Menu, X, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import logo from "@/assets/logo.png";
-import logoDark from "@/assets/logo-dark.png";
-import logoLight from "@/assets/logo-light.png";
+import { BrandLogo } from "@/components/BrandLogo";
 import { useNavigate, useLocation } from "react-router-dom";
 
 interface NavigationProps {
@@ -64,18 +62,7 @@ export const Navigation = ({ onLoginClick, onGetStartedClick }: NavigationProps)
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
-            {/* Dark mode logo */}
-            <img
-              src={logoLight}
-              alt="Éclat Logo"
-              className="hidden dark:block h-8 sm:h-9 w-auto object-contain"
-            />
-            {/* Light mode logo */}
-            <img
-              src={logoDark || logo}
-              alt="Éclat Logo"
-              className="block dark:hidden h-8 sm:h-9 w-auto object-contain"
-            />
+            <BrandLogo className="h-9 sm:h-10 md:h-11 w-auto object-contain" />
           </div>
 
           {/* Desktop Navigation */}

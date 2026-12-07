@@ -7,7 +7,8 @@ import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { getSafeErrorMessage } from "@/lib/errorUtils";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import eclatlLogo from "@/assets/logo.png";
+import { BrandLogo } from "@/components/BrandLogo";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 const signupSchema = z.object({
   fullName: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
@@ -95,45 +96,12 @@ export default function ParentSignUpPage() {
     }
   };
 
-  const handleGoogleSignup = async () => {
-    try {
-      setIsLoading(true);
-
-      localStorage.setItem('pendingRole', 'parent');
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          // Carry the role in the URL so the callback does not depend on
-          // localStorage surviving the redirect.
-          redirectTo: `${window.location.origin}/auth/callback?role=parent`,
-        },
-      });
-
-      if (error) {
-        toast({
-          title: "Google Sign-Up Failed",
-          description: getSafeErrorMessage(error),
-          variant: "destructive",
-        });
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: getSafeErrorMessage(error),
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-slate-100 px-4 py-8 font-sans text-slate-900 dark:bg-[#081328] dark:text-[#dce7ff]">
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <div className="flex w-full max-w-[420px] flex-col items-center">
         <div className="animate-fade-in text-center">
-          <img src={eclatlLogo} alt="Eclat Logo" className="mx-auto mb-2 h-16 w-auto" />
+          <BrandLogo className="mx-auto mb-2 h-11 sm:h-12 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[2px] text-slate-600 dark:text-[#b9c5d9]">Parent Portal</p>
         </div>
 
@@ -208,15 +176,14 @@ export default function ParentSignUpPage() {
             </button>
           </form>
 
-          <button type="button" onClick={handleGoogleSignup} disabled={isLoading} className="mt-3 flex h-9 w-full items-center justify-center gap-2 border border-slate-300 bg-slate-50 text-[12px] font-bold tracking-[1px] text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#2a3a53] dark:bg-[#111b30] dark:text-[#dce7ff] dark:hover:bg-[#1a2a42]">
-            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M21.35 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.24a4.48 4.48 0 0 1-1.94 2.94v2.43h3.14c1.84-1.69 2.91-4.18 2.91-7.2Z" />
-              <path fill="#34A853" d="M12 21.5c2.63 0 4.84-.87 6.45-2.35l-3.14-2.43c-.87.58-1.98.93-3.31.93-2.55 0-4.71-1.72-5.49-4.04H3.27v2.51A9.74 9.74 0 0 0 12 21.5Z" />
-              <path fill="#FBBC05" d="M6.51 13.61a5.86 5.86 0 0 1 0-3.72V7.38H3.27a9.73 9.73 0 0 0 0 8.74l3.24-2.51Z" />
-              <path fill="#EA4335" d="M12 5.85c1.43 0 2.71.49 3.72 1.46l2.79-2.79C16.84 2.93 14.63 2 12 2a9.74 9.74 0 0 0-8.73 5.38l3.24 2.51C7.29 7.57 9.45 5.85 12 5.85Z" />
-            </svg>
-            Sign Up with Gmail
-          </button>
+          <GoogleAuthButton
+            role="parent"
+            mode="signup"
+            disabled={isLoading}
+            requireTermsAccepted
+            termsAccepted={agreedToTerms}
+            termsErrorMessage="Please agree to the Terms of Service, Privacy Policy, and Parent/Guardian Agreement first."
+          />
         </section>
 
         <button type="button" onClick={() => navigate("/auth/signup/role-selection")} className="mt-7 flex items-center gap-2 text-[11px] font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-[#c1cada] dark:hover:text-white"><ArrowLeft size={14} /> Back to Role Selection</button>
