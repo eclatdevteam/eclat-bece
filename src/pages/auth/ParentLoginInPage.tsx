@@ -8,8 +8,8 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { z } from "zod";
 import { getSafeErrorMessage } from "@/lib/errorUtils";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BrandLogo } from "@/components/BrandLogo";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
-import eclatlLogo from "@/assets/logo.png";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Invalid email address").max(255),
@@ -154,7 +154,7 @@ export default function ParentSignInPage() {
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <div className="flex w-full max-w-[420px] flex-col items-center">
         <div className="animate-fade-in text-center">
-          <img src={eclatlLogo} alt="Eclat Logo" className="mx-auto mb-2 h-16 w-auto" />
+          <BrandLogo className="mx-auto mb-2 h-11 sm:h-12 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[2px] text-slate-600 dark:text-[#b9c5d9]">Parent Portal</p>
         </div>
 

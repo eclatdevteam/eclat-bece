@@ -10,8 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { getSafeErrorMessage } from "@/lib/errorUtils";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BrandLogo } from "@/components/BrandLogo";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
-import eclatlLogo from "@/assets/logo.png";
 import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import type { AuthRole } from "@/components/auth/AuthLayout";
 
@@ -173,7 +173,7 @@ export default function AuthPage({ roleOverride }: { roleOverride?: AuthRole }) 
 
       <div className="flex w-full max-w-[420px] flex-col items-center">
         <div className="animate-fade-in text-center">
-          <img src={eclatlLogo} alt="Eclat Logo" className="mx-auto mb-2 h-16 w-auto" />
+          <BrandLogo className="mx-auto mb-2 h-11 sm:h-12 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[2px] text-slate-600 dark:text-[#b9c5d9]">
             {getRoleTitle()} Portal
           </p>
