@@ -89,7 +89,7 @@ export default function SchoolSignUpPage() {
       navigate(`/verify-email?email=${encodeURIComponent(validated.email)}&role=school&user_id=${data.user.id}`);
     } catch (error: unknown) {
       if (error instanceof z.ZodError) {
-        toast({ title: "Validation Error", description: error.errors[0].message, variant: "destructive" });
+        toast({ title: "Validation Error", description: error.issues[0]?.message ?? "Invalid input", variant: "destructive" });
       } else {
         toast({ title: "Error", description: getSafeErrorMessage(error), variant: "destructive" });
       }

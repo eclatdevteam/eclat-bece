@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import * as XLSX from "xlsx";
 import Papa from "papaparse";
+import { buildExcelWorkbookBuffer, excelCellToString, readExcelRosterRows } from "../bulkRosterExcel";
 import {
   normalizeCohort,
   cleanUsername,
@@ -103,8 +103,8 @@ describe("Bulk Student Ingestion Validation Engine", () => {
     expect(results[2].status).toBe("ready");
   });
 
-  it("parses rows extracted from binary Excel workbooks (SheetJS format)", () => {
-    // Construct an Excel workbook in memory using SheetJS
+  it("parses rows extracted from binary Excel workbooks (ExcelJS format)", async () => {
+    // Construct an Excel workbook in memory using ExcelJS
     const sampleExcelData = [
       {
         "Full Name": "Chidi Eze",
@@ -122,17 +122,20 @@ describe("Bulk Student Ingestion Validation Engine", () => {
       },
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(sampleExcelData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
+    const excelBuffer = await buildExcelWorkbookBuffer(
+      "Sheet1",
+      [
+        { header: "Full Name", key: "Full Name", width: 22 },
+        { header: "Cohort", key: "Cohort", width: 12 },
+        { header: "Class Arm", key: "Class Arm", width: 16 },
+        { header: "Username", key: "Username", width: 18 },
+        { header: "Temporary Password", key: "Temporary Password", width: 22 },
+      ],
+      sampleExcelData
+    );
 
-    // Write to array buffer and read back to simulate binary file drop
-    const excelBuffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
-    const readWorkbook = XLSX.read(excelBuffer, { type: "array" });
-    const sheetName = readWorkbook.SheetNames[0];
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(readWorkbook.Sheets[sheetName], {
-      defval: "",
-    });
+    const { hasWorksheet, rows: rawRows } = await readExcelRosterRows(excelBuffer);
+    expect(hasWorksheet).toBe(true);
 
     const parsed = parseRawRosterRows(rawRows, mockClasses);
 
@@ -191,5 +194,22 @@ describe("Bulk Student Ingestion Validation Engine", () => {
     expect(parsed[0].username).toBe("amara.diallo");
     expect(parsed[0].password).toBe("SecurePass99!");
     expect(parsed[0].status).toBe("ready");
+  });
+
+  it("extracts rich text, hyperlink, formula, and empty ExcelJS cell values cleanly", async () => {
+    expect(excelCellToString(null)).toBe("");
+    expect(excelCellToString(undefined)).toBe("");
+    expect(excelCellToString({ richText: [{ text: "Ada " }, { text: "Okafor" }] })).toBe("Ada Okafor");
+    expect(excelCellToString({ text: "ada@example.com", hyperlink: "mailto:ada@example.com" })).toBe("ada@example.com");
+    expect(excelCellToString({ formula: "A1&B1", result: "JSS 3A" })).toBe("JSS 3A");
+
+    const emptySheetBuffer = await buildExcelWorkbookBuffer(
+      "EmptySheet",
+      [{ header: "Full Name", key: "Full Name", width: 20 }],
+      []
+    );
+    const { hasWorksheet, rows } = await readExcelRosterRows(emptySheetBuffer);
+    expect(hasWorksheet).toBe(true);
+    expect(rows).toEqual([]);
   });
 });

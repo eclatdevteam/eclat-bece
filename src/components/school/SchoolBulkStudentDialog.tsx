@@ -1,6 +1,6 @@
 import { useState, useId, useMemo } from "react";
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
+import { buildExcelWorkbookBuffer, readExcelRosterRows } from "./bulkRosterExcel";
 import {
   Upload,
   Download,
@@ -98,53 +98,73 @@ export function SchoolBulkStudentDialog({
     onOpenChange(false);
   };
 
-  // Download pre-formatted sample Excel (.xlsx) template
-  const handleDownloadExcelTemplate = () => {
-    const sampleClassA = classes[0]?.name || "JSS 3A";
-    const sampleClassB = classes[1]?.name || "JSS 3B";
-    const sampleRows = [
-      {
-        "Full Name": "Ada Okafor",
-        "Cohort": "year_9",
-        "Class Arm": sampleClassA,
-        "Username": "ada.okafor",
-        "Temporary Password": "Password123!",
-      },
-      {
-        "Full Name": "Kwame Mensah",
-        "Cohort": "year_9",
-        "Class Arm": sampleClassB,
-        "Username": "kwame.mensah",
-        "Temporary Password": "Password123!",
-      },
-      {
-        "Full Name": "Fatima Bello",
-        "Cohort": "year_6",
-        "Class Arm": "",
-        "Username": "fatima.bello",
-        "Temporary Password": "Password123!",
-      },
-      {
-        "Full Name": "Chidi Eze",
-        "Cohort": "year_9",
-        "Class Arm": sampleClassA,
-        "Username": "",
-        "Temporary Password": "",
-      },
-    ];
+  const triggerExcelDownload = (buffer: ArrayBuffer, filename: string) => {
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
-    const worksheet = XLSX.utils.json_to_sheet(sampleRows);
-    worksheet["!cols"] = [
-      { wch: 22 },
-      { wch: 12 },
-      { wch: 16 },
-      { wch: 18 },
-      { wch: 22 },
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Student Roster Template");
-    XLSX.writeFile(workbook, "eclat_student_roster_template.xlsx");
-    toast.success("Excel (.xlsx) template downloaded successfully");
+  // Download pre-formatted sample Excel (.xlsx) template
+  const handleDownloadExcelTemplate = async () => {
+    try {
+      const sampleClassA = classes[0]?.name || "JSS 3A";
+      const sampleClassB = classes[1]?.name || "JSS 3B";
+      const sampleRows = [
+        {
+          "Full Name": "Ada Okafor",
+          "Cohort": "year_9",
+          "Class Arm": sampleClassA,
+          "Username": "ada.okafor",
+          "Temporary Password": "Password123!",
+        },
+        {
+          "Full Name": "Kwame Mensah",
+          "Cohort": "year_9",
+          "Class Arm": sampleClassB,
+          "Username": "kwame.mensah",
+          "Temporary Password": "Password123!",
+        },
+        {
+          "Full Name": "Fatima Bello",
+          "Cohort": "year_6",
+          "Class Arm": "",
+          "Username": "fatima.bello",
+          "Temporary Password": "Password123!",
+        },
+        {
+          "Full Name": "Chidi Eze",
+          "Cohort": "year_9",
+          "Class Arm": sampleClassA,
+          "Username": "",
+          "Temporary Password": "",
+        },
+      ];
+
+      const buffer = await buildExcelWorkbookBuffer(
+        "Student Roster Template",
+        [
+          { header: "Full Name", key: "Full Name", width: 22 },
+          { header: "Cohort", key: "Cohort", width: 12 },
+          { header: "Class Arm", key: "Class Arm", width: 16 },
+          { header: "Username", key: "Username", width: 18 },
+          { header: "Temporary Password", key: "Temporary Password", width: 22 },
+        ],
+        sampleRows
+      );
+      triggerExcelDownload(buffer, "eclat_student_roster_template.xlsx");
+      toast.success("Excel (.xlsx) template downloaded successfully");
+    } catch (err: unknown) {
+      console.error("Excel template download error:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to generate Excel template");
+    }
   };
 
   // Download pre-formatted sample CSV template
@@ -172,17 +192,13 @@ export function SchoolBulkStudentDialog({
   };
 
   // Parse Excel ArrayBuffer
-  const processExcelBuffer = (buffer: ArrayBuffer) => {
+  const processExcelBuffer = async (buffer: ArrayBuffer) => {
     try {
-      const data = new Uint8Array(buffer);
-      const workbook = XLSX.read(data, { type: "array" });
-      const firstSheetName = workbook.SheetNames[0];
-      if (!firstSheetName) {
+      const { hasWorksheet, rows: rawRows } = await readExcelRosterRows(buffer);
+      if (!hasWorksheet) {
         toast.error("The Excel workbook contains no worksheets.");
         return;
       }
-      const worksheet = workbook.Sheets[firstSheetName];
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { defval: "" });
 
       if (!rawRows || rawRows.length === 0) {
         toast.error("The Excel worksheet is empty or formatted incorrectly.");
@@ -199,9 +215,9 @@ export function SchoolBulkStudentDialog({
       setParsedRows(rows);
       setStep("preview");
       toast.info(`Parsed ${rows.length} rows from Excel. Please review before proceeding.`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Excel parse error:", err);
-      toast.error(`Excel parsing error: ${err.message || "Failed to read spreadsheet"}`);
+      toast.error(`Excel parsing error: ${err instanceof Error ? err.message : "Failed to read spreadsheet"}`);
     }
   };
 
@@ -240,15 +256,21 @@ export function SchoolBulkStudentDialog({
     setFile(selected);
 
     const name = selected.name.toLowerCase();
-    const isExcel = name.endsWith(".xlsx") || name.endsWith(".xls");
+    const isLegacyXls = name.endsWith(".xls") && !name.endsWith(".xlsx");
+    const isExcel = name.endsWith(".xlsx");
     const isCsv = name.endsWith(".csv") || name.endsWith(".txt");
+
+    if (isLegacyXls) {
+      toast.error("Legacy .xls files are not supported. Please save the workbook as .xlsx or .csv and try again.");
+      return;
+    }
 
     if (isExcel) {
       const reader = new FileReader();
       reader.onload = (event) => {
         const buffer = event.target?.result as ArrayBuffer;
         if (buffer) {
-          processExcelBuffer(buffer);
+          void processExcelBuffer(buffer);
         }
       };
       reader.readAsArrayBuffer(selected);
@@ -417,36 +439,42 @@ export function SchoolBulkStudentDialog({
   };
 
   // Download credentials export Excel (.xlsx)
-  const handleExportExcelCredentials = () => {
+  const handleExportExcelCredentials = async () => {
     if (results.length === 0) return;
 
-    const exportRows = results.map((r) => ({
-      "Full Name": r.fullName,
-      "Cohort": r.cohort === "year_6" ? "Year 6 (Primary 6)" : "Year 9 (JSS 3)",
-      "Class Arm": r.classArm || "Unassigned",
-      "Username": r.username,
-      "Temporary Password": r.password,
-      "Import Status": r.success ? "Success" : "Failed",
-      "Error Note": r.error || "",
-    }));
+    try {
+      const exportRows = results.map((r) => ({
+        "Full Name": r.fullName,
+        "Cohort": r.cohort === "year_6" ? "Year 6 (Primary 6)" : "Year 9 (JSS 3)",
+        "Class Arm": r.classArm || "Unassigned",
+        "Username": r.username,
+        "Temporary Password": r.password,
+        "Import Status": r.success ? "Success" : "Failed",
+        "Error Note": r.error || "",
+      }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportRows);
-    worksheet["!cols"] = [
-      { wch: 22 },
-      { wch: 20 },
-      { wch: 16 },
-      { wch: 18 },
-      { wch: 20 },
-      { wch: 14 },
-      { wch: 32 },
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Student Credentials");
-    XLSX.writeFile(
-      workbook,
-      `eclat_imported_students_credentials_${new Date().toISOString().slice(0, 10)}.xlsx`
-    );
-    toast.success("Excel (.xlsx) credentials exported!");
+      const buffer = await buildExcelWorkbookBuffer(
+        "Student Credentials",
+        [
+          { header: "Full Name", key: "Full Name", width: 22 },
+          { header: "Cohort", key: "Cohort", width: 20 },
+          { header: "Class Arm", key: "Class Arm", width: 16 },
+          { header: "Username", key: "Username", width: 18 },
+          { header: "Temporary Password", key: "Temporary Password", width: 20 },
+          { header: "Import Status", key: "Import Status", width: 14 },
+          { header: "Error Note", key: "Error Note", width: 32 },
+        ],
+        exportRows
+      );
+      triggerExcelDownload(
+        buffer,
+        `eclat_imported_students_credentials_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
+      toast.success("Excel (.xlsx) credentials exported!");
+    } catch (err: unknown) {
+      console.error("Excel credentials export error:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to export Excel credentials");
+    }
   };
 
   // Download credentials export CSV (.csv)

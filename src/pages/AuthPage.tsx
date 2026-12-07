@@ -149,7 +149,7 @@ export default function AuthPage({ roleOverride }: { roleOverride?: AuthRole }) 
       if (error instanceof z.ZodError) {
         toast({
           title: "Validation Error",
-          description: error.errors[0].message,
+          description: error.issues[0]?.message ?? "Invalid input",
           variant: "destructive",
         });
       } else {

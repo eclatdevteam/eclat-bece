@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { BookOpen, Clock, Target, ChevronRight, ChevronLeft, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { COHORT_TABLES, fetchCohortTopicCounts, toCohortKey } from "@/lib/cohortTables";
 import { LinkedChild } from "@/types/parent";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
@@ -73,16 +74,12 @@ export function AssignPracticeDialog({ open, onOpenChange, child, onSuccess }: A
         metadata = data.metadata;
       } else {
         // Fallback directly to the pre-aggregated topic counts view
-        const viewName = child.class_year === "year_6" ? "topic_question_counts_year6" : "topic_question_counts_year9";
-        const { data: viewData, error: viewError } = await (supabase.from(viewName as any) as any)
-          .select("subject, topic")
-          .order("subject", { ascending: true })
-          .order("topic", { ascending: true });
+        const { data: viewData, error: viewError } = await fetchCohortTopicCounts(child.class_year);
 
         if (viewError) throw viewError;
 
         const collected: Record<string, string[]> = {};
-        (viewData || []).forEach((row: { subject: string; topic: string }) => {
+        (viewData || []).forEach((row) => {
           if (!row.subject || !row.topic) return;
           if (!collected[row.subject]) collected[row.subject] = [];
           if (!collected[row.subject].includes(row.topic)) collected[row.subject].push(row.topic);
@@ -91,7 +88,7 @@ export function AssignPracticeDialog({ open, onOpenChange, child, onSuccess }: A
       }
 
       // Merge configured subjects from database for this student's cohort
-      const cohortColumn = child.class_year === "year_6" ? "available_year_6" : "available_year_9";
+      const cohortColumn = COHORT_TABLES[toCohortKey(child.class_year)].subjectFlag;
       const { data: dbSubjects } = await supabase.from("subjects")
         .select("name")
         .eq(cohortColumn, true)

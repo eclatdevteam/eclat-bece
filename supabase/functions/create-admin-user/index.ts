@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 import { corsHeaders, preflight } from "../_shared/cors.ts"
 
 // Per-request CORS headers (set at the top of the handler below).
