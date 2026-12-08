@@ -114,8 +114,8 @@ export function StudentLayout() {
         <div className="flex-1 flex flex-col min-w-0">
           {/* Header */}
           <header className="border-b border-border bg-card/95 backdrop-blur-xl sticky top-0 z-50">
-            <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5">
-              <div className="flex items-center gap-2 sm:gap-3 md:gap-6 overflow-x-auto">
+            <div className="flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5">
+              <div className="flex items-center gap-2 sm:gap-3 md:gap-6 min-w-0">
                 <SidebarTrigger className="md:hidden hover:scale-110 transition-transform duration-200 flex-shrink-0" />
                 <div className={`flex items-center gap-1.5 sm:gap-2 md:gap-2.5 px-2 sm:px-3 md:px-5 py-1.5 sm:py-2 md:py-2.5 rounded-full shadow-sm backdrop-blur-sm border transition-all duration-300 hover:scale-105 flex-shrink-0 ${
                   currentStreak === 0 
