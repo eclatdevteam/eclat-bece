@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { ProtectedRoute } from "../ProtectedRoute";
 
 // The route guard calls supabase directly. Mock the module with a fluent
@@ -119,5 +119,154 @@ describe("ProtectedRoute (auth gate smoke)", () => {
       expect(screen.queryByText("SECRET PORTAL")).toBeNull();
     });
     expect(screen.queryByText("SECRET PORTAL")).toBeNull();
+  });
+
+  it("cancels in-flight checkAuthStatus on unmount without navigating afterwards (finding 2.3)", async () => {
+    let resolveSession!: (val: { data: { session: null } }) => void;
+    getSession.mockImplementation(
+      () =>
+        new Promise<{ data: { session: null } }>((resolve) => {
+          resolveSession = resolve;
+        })
+    );
+
+    window.history.replaceState({}, "", "/dashboard/parent");
+    const Shell = ({ showGuard }: { showGuard: boolean }) => (
+      <MemoryRouter initialEntries={["/dashboard/parent"]}>
+        <Routes>
+          <Route
+            path="/dashboard/parent"
+            element={
+              showGuard ? (
+                <ProtectedRoute requiredRole="parent">
+                  <div>PARENT PORTAL</div>
+                </ProtectedRoute>
+              ) : (
+                <div>UNMOUNTED GUARD</div>
+              )
+            }
+          />
+          <Route path="/parent-login" element={<div>PARENT LOGIN REDIRECT</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(<Shell showGuard={true} />);
+
+    // Unmount ProtectedRoute while keeping the router mounted, then resolve stale getSession.
+    rerender(<Shell showGuard={false} />);
+    resolveSession({ data: { session: null } });
+    await Promise.resolve();
+
+    expect(screen.getByText("UNMOUNTED GUARD")).toBeInTheDocument();
+    expect(screen.queryByText("PARENT LOGIN REDIRECT")).toBeNull();
+  });
+
+  it("ignores stale role check when requiredRole changes mid-flight (finding 2.3)", async () => {
+    window.history.replaceState({}, "", "/dashboard/school");
+    let resolveFirstSession!: (val: { data: { session: null } }) => void;
+    getSession
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ data: { session: null } }>((resolve) => {
+            resolveFirstSession = resolve;
+          })
+      )
+      .mockResolvedValueOnce({ data: { session: { user } } });
+
+    setTable("profiles", { email_verified: true });
+    setTable("user_roles", { role: "school" });
+    setTable("schools", { school_name: "Éclat High" });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={["/dashboard/school"]}>
+        <Routes>
+          <Route
+            path="/dashboard/school"
+            element={
+              <ProtectedRoute requiredRole="parent">
+                <div>PORTAL CONTENT</div>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/school-login" element={<div>WRONG LOGIN REDIRECT</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Switch requiredRole to "school" before the first (parent) session lookup finishes.
+    rerender(
+      <MemoryRouter initialEntries={["/dashboard/school"]}>
+        <Routes>
+          <Route
+            path="/dashboard/school"
+            element={
+              <ProtectedRoute requiredRole="school">
+                <div>PORTAL CONTENT</div>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/school-login" element={<div>WRONG LOGIN REDIRECT</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Now resolve the stale first check with session: null — it must NOT redirect!
+    resolveFirstSession({ data: { session: null } });
+
+    expect(await screen.findByText("PORTAL CONTENT")).toBeInTheDocument();
+    expect(screen.queryByText("WRONG LOGIN REDIRECT")).toBeNull();
+  });
+
+  it("renders /onboarding/school when a Google-provisioned school has school_name = null (no blank-screen deadlock)", async () => {
+    window.history.replaceState({}, "", "/onboarding/school");
+    getSession.mockResolvedValue({ data: { session: { user } } });
+    setTable("profiles", { email_verified: true });
+    setTable("user_roles", { role: "school" });
+    setTable("schools", { school_name: null });
+
+    render(
+      <MemoryRouter initialEntries={["/onboarding/school"]}>
+        <Routes>
+          <Route
+            path="/onboarding/school"
+            element={
+              <ProtectedRoute requiredRole="school">
+                <div>SCHOOL ONBOARDING FORM</div>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("SCHOOL ONBOARDING FORM")).toBeInTheDocument();
+  });
+
+  it("redirects /dashboard/school to /onboarding/school when school_name is null", async () => {
+    window.history.replaceState({}, "", "/dashboard/school");
+    getSession.mockResolvedValue({ data: { session: { user } } });
+    setTable("profiles", { email_verified: true });
+    setTable("user_roles", { role: "school" });
+    setTable("schools", { school_name: null });
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard/school"]}>
+        <Routes>
+          <Route
+            path="/dashboard/school"
+            element={
+              <ProtectedRoute requiredRole="school">
+                <div>SCHOOL DASHBOARD</div>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/onboarding/school" element={<div>REDIRECTED TO ONBOARDING</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("REDIRECTED TO ONBOARDING")).toBeInTheDocument();
+    expect(screen.queryByText("SCHOOL DASHBOARD")).toBeNull();
   });
 });

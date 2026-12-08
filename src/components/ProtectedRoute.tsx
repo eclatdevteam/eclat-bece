@@ -58,11 +58,18 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
   navigateRef.current = navigate;
 
   useEffect(() => {
-    checkAuthStatus();
+    let cancelled = false;
+    const isCancelled = () => cancelled;
+
+    setIsChecking(true);
+    setIsAuthorized(false);
+
+    void checkAuthStatus(isCancelled);
 
     // IMPORTANT: Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
+      (event) => {
+        if (cancelled) return;
         if (event === 'SIGNED_OUT') {
           setIsAuthorized(false);
           setIsChecking(false);
@@ -80,13 +87,17 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
       }
     );
 
-    return () => subscription?.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription?.unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requiredRole]);
 
-  const checkAuthStatus = async () => {
+  const checkAuthStatus = async (isCancelled: () => boolean = () => false) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (isCancelled()) return;
 
       if (!session?.user) {
         const pathname = window.location.pathname;
@@ -113,6 +124,7 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
         .select("email_verified")
         .eq("id", session.user.id)
         .maybeSingle();
+      if (isCancelled()) return;
 
       if (profileData?.email_verified === false) {
         const verifyParams = new URLSearchParams({
@@ -133,15 +145,18 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
           .eq("user_id", session.user.id)
           .eq("role", requiredRole)
           .maybeSingle();
+        if (isCancelled()) return;
 
         if (!roleData) {
           // Try to provision user roles/records (idempotent)
           const { data: { session: currentSession } } = await supabase.auth.getSession();
+          if (isCancelled()) return;
           if (currentSession?.access_token) {
             await supabase.functions.invoke("provision-user", {
               headers: { Authorization: `Bearer ${currentSession.access_token}` },
               body: { role: requiredRole },
             });
+            if (isCancelled()) return;
           }
 
           // Re-check actual role after provisioning
@@ -150,6 +165,7 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
             .select("role")
             .eq("user_id", session.user.id)
             .maybeSingle();
+          if (isCancelled()) return;
 
           if (!userRole) {
             navigateRef.current("/auth/login/role-selection");
@@ -178,25 +194,30 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
             .select("id")
             .eq("user_id", session.user.id)
             .maybeSingle();
+          if (isCancelled()) return;
 
           if (!teacherRow) {
             toast.error("This account is not linked to a teacher record. Contact your school administrator.");
             await supabase.auth.signOut();
-            navigateRef.current("/teacher-login");
+            if (!isCancelled()) {
+              navigateRef.current("/teacher-login");
+            }
             return;
           }
         }
 
         // School onboarding gate: the school must complete its profile (school
         // name) before dashboard access. Gmail signups are routed to onboarding
-        // by the auth callback; anyone skipping it is sent back. Password-path
-        // schools provision with a name and pass straight through.
-        if (requiredRole === "school") {
+        // by the auth callback; anyone skipping it is sent back. Allow the
+        // /onboarding/school route itself to render so the admin can fill in
+        // their school name instead of hitting a blank-screen redirect loop.
+        if (requiredRole === "school" && window.location.pathname !== "/onboarding/school") {
           const { data: schoolProfile } = await supabase
             .from("schools")
             .select("school_name")
             .eq("user_id", session.user.id)
             .maybeSingle();
+          if (isCancelled()) return;
 
           if (schoolProfile && !schoolProfile.school_name) {
             navigateRef.current("/onboarding/school");
@@ -211,6 +232,7 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
             .select("id")
             .eq("user_id", session.user.id)
             .maybeSingle();
+          if (isCancelled()) return;
 
           if (!studentData) {
             navigateRef.current("/student-login");
@@ -219,8 +241,10 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
         }
       }
 
+      if (isCancelled()) return;
       setIsAuthorized(true);
     } catch (error) {
+      if (isCancelled()) return;
       console.error("Auth check error:", error);
       const pathname = window.location.pathname;
       if (pathname.includes("/parent")) {
@@ -233,7 +257,9 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
         navigateRef.current("/student-login");
       }
     } finally {
-      setIsChecking(false);
+      if (!isCancelled()) {
+        setIsChecking(false);
+      }
     }
   };
 

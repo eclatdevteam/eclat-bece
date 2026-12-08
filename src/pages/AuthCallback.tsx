@@ -4,11 +4,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import type { Session } from "@supabase/supabase-js";
+import {
+  completeGoogleAuthSession,
+  extractOAuthErrorFromLocation,
+} from "@/services/googleAuth";
 
 export default function AuthCallback() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [isProcessing, setIsProcessing] = useState(true);
+  const [, setIsProcessing] = useState(true);
   const hasExecutedRef = useRef(false);
 
   useEffect(() => {
@@ -17,16 +21,16 @@ export default function AuthCallback() {
 
     const handleCallback = async () => {
       try {
-        const urlParams = new URLSearchParams(window.location.search);
-
-        // 1. Check for OAuth errors (e.g., user cancelled consent)
-        const oauthError = urlParams.get("error");
-        const oauthErrorDesc = urlParams.get("error_description");
-        if (oauthError) {
-          console.warn("OAuth error from provider:", oauthError, oauthErrorDesc);
+        // 1. Check for OAuth errors in BOTH query string (PKCE) and hash (implicit)
+        const oauthErr = extractOAuthErrorFromLocation(
+          window.location.search,
+          window.location.hash
+        );
+        if (oauthErr) {
+          console.warn("OAuth error from provider:", oauthErr.error, oauthErr.description);
           toast({
             title: "Sign-In Cancelled",
-            description: oauthErrorDesc || "Google sign-in was not completed.",
+            description: oauthErr.description || "Google sign-in was not completed.",
             variant: "destructive",
           });
           navigate("/auth/login/role-selection");
@@ -34,6 +38,7 @@ export default function AuthCallback() {
         }
 
         // 2. Resolve Role from URL parameter first, fallback to localStorage
+        const urlParams = new URLSearchParams(window.location.search);
         const urlRole = urlParams.get("role");
         const storedRole = localStorage.getItem("pendingRole");
         const storedSchoolName = localStorage.getItem("pendingSchoolName");
@@ -46,7 +51,9 @@ export default function AuthCallback() {
 
         // 3. Resolve Session (handling PKCE async code exchange gracefully)
         const getOrAwaitSession = async (): Promise<Session | null> => {
-          const { data: { session } } = await supabase.auth.getSession();
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
           if (session?.user) return session;
 
           return new Promise((resolve) => {
@@ -55,15 +62,20 @@ export default function AuthCallback() {
               resolve(null);
             }, 10000);
 
-            const { data: { subscription } } = supabase.auth.onAuthStateChange(
-              (event, newSession) => {
-                if (newSession?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION")) {
-                  clearTimeout(timeout);
-                  subscription.unsubscribe();
-                  resolve(newSession);
-                }
+            const {
+              data: { subscription },
+            } = supabase.auth.onAuthStateChange((event, newSession) => {
+              if (
+                newSession?.user &&
+                (event === "SIGNED_IN" ||
+                  event === "TOKEN_REFRESHED" ||
+                  event === "INITIAL_SESSION")
+              ) {
+                clearTimeout(timeout);
+                subscription.unsubscribe();
+                resolve(newSession);
               }
-            );
+            });
           });
         };
 
@@ -80,109 +92,37 @@ export default function AuthCallback() {
           return;
         }
 
-        const user = session.user;
+        // 4. Run shared post-auth state machine (role check, email_verified sync, provisioning, routing)
+        const result = await completeGoogleAuthSession({
+          session,
+          targetRole,
+          schoolName: storedSchoolName,
+        });
 
-        // 4. Check if user already has a role in the database (existing user)
-        const { data: roleData } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", user.id)
-          .maybeSingle();
-
-        if (roleData) {
-          const userRole = roleData.role;
-
-          // If a specific portal was targeted (e.g. parent, school), enforce role compatibility
-          if (targetRole && userRole !== targetRole) {
-            await supabase.auth.signOut();
-            toast({
-              title: "Account Incompatible",
-              description: `This email is registered under a different account type and cannot be used for ${targetRole === "parent" ? "Parent" : "School"} access. Please sign in through your designated portal or use a different email.`,
-              variant: "destructive",
-            });
-            const backPath = targetRole === "parent"
-              ? "/parent-login"
-              : targetRole === "school"
-              ? "/school-login"
-              : "/auth/login/role-selection";
-            navigate(backPath);
-            return;
-          }
-
-          // Role matches target or generic callback -> route to appropriate dashboard
-          const dashboardPath = userRole === "parent" 
-            ? "/dashboard/parent" 
-            : userRole === "school" 
-            ? "/dashboard/school" 
-            : userRole === "admin"
-            ? "/admin"
-            : "/dashboard/student";
-
-          navigate(dashboardPath);
-          return;
-        }
-
-        // 5. New user - validate pending role
-        const role = targetRole;
-
-        if (!role || !["parent", "school"].includes(role)) {
-          await supabase.auth.signOut();
+        if (result.status === "redirect") {
+          navigate(result.path);
+        } else if (result.status === "incompatible") {
+          toast({
+            title: "Account Incompatible",
+            description: result.message,
+            variant: "destructive",
+          });
+          navigate(result.backPath);
+        } else if (result.status === "setup_required") {
           toast({
             title: "Setup Required",
-            description: "Please choose Parent or School before using Google sign-in.",
+            description: result.message,
             variant: "destructive",
           });
           navigate("/auth/login/role-selection");
-          return;
-        }
-
-        // 6. Update user metadata with role and school name if available
-        const { error: updateError } = await supabase.auth.updateUser({
-          data: { 
-            role: role,
-            ...(storedSchoolName ? { school_name: storedSchoolName } : {}),
-          }
-        });
-
-        if (updateError) {
-          console.error("Error updating user metadata:", updateError);
-        }
-
-        // 7. Provision user (creates role and base record with explicit body fallback).
-        // Email verification for Google users is now set server-side by
-        // provision-user (the Google email is verified by the provider); the
-        // profiles.email_verified column is no longer client-writable
-        // (audit phase 1, finding 1.2).
-        const { error: provisionError } = await supabase.functions.invoke("provision-user", {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          body: {
-            role: role,
-            school_name: storedSchoolName || undefined,
-          },
-        });
-
-        if (provisionError) {
-          console.error("Provision error:", provisionError);
-          await supabase.auth.signOut();
+        } else {
           toast({
             title: "Setup Failed",
-            description: "Unable to complete account setup. Please try again.",
+            description: result.message,
             variant: "destructive",
           });
           navigate("/auth/login/role-selection");
-          return;
         }
-
-        // 8. Redirect to appropriate onboarding flow
-        // (email_verified is flipped by provision-user for Google users)
-        if (role === "parent") {
-          navigate("/onboarding/parent");
-        } else if (role === "school") {
-          navigate("/onboarding/school");
-        } else {
-          navigate("/auth/login/role-selection");
-        }
-
       } catch (error) {
         console.error("Callback error:", error);
         toast({
@@ -196,7 +136,7 @@ export default function AuthCallback() {
       }
     };
 
-    handleCallback();
+    void handleCallback();
   }, [navigate, toast]);
 
   return (

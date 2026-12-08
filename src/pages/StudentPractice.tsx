@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { COHORT_TABLES, fetchCohortTopicCounts, toCohortKey } from "@/lib/cohortTables";
 import { getPracticeBank } from "@/services/quizSession";
 
 interface TopicCount {
@@ -37,24 +38,21 @@ export default function StudentPractice() {
 
       if (!studentData?.class_year) return;
 
-      const classYear = studentData.class_year;
-      const tableName: "quiz_questions_year6" | "quiz_questions_year9" = classYear === 'year_6'
-        ? 'quiz_questions_year6' 
-        : 'quiz_questions_year9';
-
-      const viewName: "topic_question_counts_year6" | "topic_question_counts_year9" = classYear === 'year_6'
-        ? 'topic_question_counts_year6'
-        : 'topic_question_counts_year9';
+      const cohort = toCohortKey(studentData.class_year);
 
       // 1. Fetch active subjects configured for this student's cohort
       const { data: dbSubjects } = await supabase.from("subjects")
         .select("name, icon, category")
-        .eq(classYear === "year_6" ? "available_year_6" : "available_year_9", true)
+        .eq(COHORT_TABLES[cohort].subjectFlag, true)
         .eq("is_active", true)
         .order("display_order", { ascending: true })
         .order("name", { ascending: true });
 
-      const activeSubjectList = (dbSubjects as Array<{ name: string; icon: string; category: string }>) || [];
+      const activeSubjectList = (dbSubjects || []).map((s) => ({
+        name: s.name,
+        icon: s.icon ?? "📚",
+        category: s.category ?? "core",
+      }));
       setCohortSubjects(activeSubjectList);
 
       const counts: Record<string, number> = {};
@@ -62,7 +60,7 @@ export default function StudentPractice() {
         activeSubjectList.map(async (sub) => {
           // Sanitized RPC count (audit phase 3): no direct table reads.
           const bank = await getPracticeBank({
-            classYear: classYear === "year_6" ? "year_6" : "year_9",
+            classYear: cohort,
             subject: sub.name,
             limit: 500,
           });
@@ -72,9 +70,7 @@ export default function StudentPractice() {
       setSubjectCounts(counts);
 
       // 2. Fetch topic counts from the pre-aggregated database view
-      const { data: topicsData, error: topicsError } = await supabase
-        .from(viewName as never)
-        .select("subject, topic, questions_count");
+      const { data: topicsData, error: topicsError } = await fetchCohortTopicCounts(cohort);
 
       if (topicsData && !topicsError) {
         const topicIcons: Record<string, string> = {
@@ -87,12 +83,14 @@ export default function StudentPractice() {
           "default": "📚"
         };
 
-        const topicsArray = (topicsData as unknown as TopicCount[]).map((item) => ({
-          name: item.topic,
-          subject: item.subject,
-          icon: topicIcons[item.topic] || topicIcons.default,
-          questions: item.questions_count
-        }));
+        const topicsArray = topicsData
+          .filter((item): item is TopicCount => Boolean(item.topic && item.subject))
+          .map((item) => ({
+            name: item.topic,
+            subject: item.subject,
+            icon: topicIcons[item.topic] || topicIcons.default,
+            questions: item.questions_count ?? 0,
+          }));
 
         setTopics(topicsArray);
       }

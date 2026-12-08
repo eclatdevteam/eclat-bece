@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.76.1";
 
 // Shared domain engines — the same TypeScript sources the client UI imports,
 // so the scoring rules can no longer drift between client and server.

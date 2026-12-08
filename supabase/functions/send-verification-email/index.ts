@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@4.0.0";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.76.1";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { corsHeaders, preflight } from "../_shared/cors.ts";
 
@@ -20,6 +20,7 @@ const requestSchema = z.object({
 
 // Rate limit: minimum time between requests (in milliseconds)
 const MIN_REQUEST_INTERVAL_MS = 60 * 1000; // 1 minute
+const MAX_IP_REQUESTS_PER_HOUR = 10;
 
 /** 6-digit code from a cryptographically secure random source. */
 function generateCode(): string {
@@ -86,6 +87,35 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
+
+    // Per-IP throttling (audit finding 3.4): cap at 10 verification emails/hour per client IP
+    const forwardedFor = req.headers.get("x-forwarded-for");
+    const requestIp =
+      (forwardedFor ? forwardedFor.split(",")[0].trim() : "") ||
+      req.headers.get("cf-connecting-ip")?.trim() ||
+      req.headers.get("x-real-ip")?.trim() ||
+      null;
+
+    if (requestIp) {
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { count: ipCount, error: ipCountErr } = await supabase
+        .from("verification_request_log")
+        .select("id", { count: "exact", head: true })
+        .eq("request_ip", requestIp)
+        .gte("created_at", oneHourAgo);
+
+      if (ipCountErr) {
+        console.error("Failed to check IP verification rate limit", ipCountErr);
+      } else if ((ipCount ?? 0) >= MAX_IP_REQUESTS_PER_HOUR) {
+        console.warn("Per-IP verification rate limit hit for", requestIp);
+        return new Response(
+          JSON.stringify({
+            error: "Too many verification code requests from this network. Please try again later.",
+          }),
+          { status: 429, headers: { "Content-Type": "application/json", ...cors } }
+        );
+      }
+    }
 
     // Rate limiting: only count codes that are still valid for this user
     const { data: existingCode } = await supabase
@@ -228,6 +258,20 @@ serve(async (req) => {
         `,
       });
     }
+
+    // Record request for per-IP throttling and opportunistically prune rows > 1 day old
+    const { error: logErr } = await supabase
+      .from("verification_request_log")
+      .insert({ user_id, request_ip: requestIp });
+    if (logErr) {
+      console.warn("Failed to record verification_request_log entry:", logErr.message);
+    }
+
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    await supabase
+      .from("verification_request_log")
+      .delete()
+      .lt("created_at", oneDayAgo);
 
     console.log("Verification email sent for user", user_id);
 

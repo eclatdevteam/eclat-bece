@@ -134,7 +134,8 @@ vi.mock("@/integrations/supabase/client", () => {
 });
 
 import { supabase } from "@/integrations/supabase/client";
-import { submitQuizAnswer } from "@/services/quizSession";
+import { toast } from "sonner";
+import { submitQuizAnswer, getPracticeBank, completeQuizSession } from "@/services/quizSession";
 
 // --- test fixture -----------------------------------------------------------
 
@@ -192,5 +193,57 @@ describe("QuizPage (quiz answer submission smoke)", () => {
         expect.any(Number)
       );
     });
+  });
+
+  it("requests stratified Daily Challenge questions using fetchLimit (10) with null subject", async () => {
+    setSingle("students", { id: "s-1", class_year: "year_6" });
+    setSingle("student_gamification_profile", { last_daily_challenge_date: null });
+
+    render(
+      <MemoryRouter initialEntries={["/quiz?mode=daily_challenge&limit=10"]}>
+        <QuizPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("What is 2 + 3?", { exact: false })).toBeInTheDocument();
+    expect(getPracticeBank).toHaveBeenCalledWith({
+      classYear: "year_6",
+      subject: null,
+      topics: null,
+      questionIds: null,
+      limit: 10,
+    });
+  });
+
+  it("does not fire a misleading success toast when completeQuizSession fails", async () => {
+    vi.mocked(completeQuizSession).mockRejectedValueOnce(new Error("Not authenticated"));
+
+    render(
+      <MemoryRouter initialEntries={["/quiz?subject=Mathematics"]}>
+        <QuizPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("What is 2 + 3?", { exact: false })).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "5" }));
+    });
+    const submit = await screen.findByRole("button", { name: /submit|check|answer/i });
+    await act(async () => {
+      await user.click(submit);
+    });
+    const finish = await screen.findByRole("button", { name: /finish|view results|complete/i });
+    await act(async () => {
+      await user.click(finish);
+    });
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("scoring failed")
+      );
+    });
+    expect(toast.success).not.toHaveBeenCalledWith("Quiz results saved! 🎉");
   });
 });

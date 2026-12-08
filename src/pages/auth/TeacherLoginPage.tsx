@@ -9,7 +9,7 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { z } from "zod";
 import { getSafeErrorMessage } from "@/lib/errorUtils";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import eclatlLogo from "@/assets/logo.png";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Invalid email address").max(255),
@@ -99,7 +99,7 @@ export default function TeacherLoginPage() {
       if (error instanceof z.ZodError) {
         toast({
           title: "Validation Error",
-          description: error.errors[0].message,
+          description: error.issues[0]?.message ?? "Invalid input",
           variant: "destructive",
         });
       } else {
@@ -121,7 +121,7 @@ export default function TeacherLoginPage() {
 
       <div className="flex w-full max-w-[420px] flex-col items-center">
         <div className="animate-fade-in text-center">
-          <img src={eclatlLogo} alt="Eclat Logo" className="mx-auto mb-2 h-16 w-auto" />
+          <BrandLogo className="mx-auto mb-2 h-11 sm:h-12 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[2px] text-slate-600 dark:text-[#b9c5d9]">
             Teacher Portal
           </p>

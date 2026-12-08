@@ -169,7 +169,7 @@ export default function AdminPasswordResetPage() {
     } catch (err: any) {
       console.error("Admin reset email error:", err);
       if (err instanceof z.ZodError) {
-        setErrorMsg(err.errors[0].message);
+        setErrorMsg(err.issues[0]?.message ?? "Invalid input");
       } else {
         setErrorMsg(err.message || "Failed to dispatch reset link. Please try again.");
       }

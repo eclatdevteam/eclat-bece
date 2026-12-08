@@ -74,7 +74,9 @@ The platform operates on a two-tier continuous deployment architecture hosted on
 | `npm run dev` | Starts the Vite development server on port 8080. |
 | `npm run build` | Compiles TypeScript and builds production bundles to `dist/`. |
 | `npm test` | Runs the Vitest test suite. |
-| `npm run typecheck` | Runs `tsc --noEmit` across all project sources to verify types. |
+| `npm run typecheck` | Runs `tsc -b tsconfig.app.json` across all project sources to verify types. |
+| `npm run lint` | Runs ESLint across the codebase (0 errors required). |
+| `npm run check:text` | Scans sources for UTF-8 mojibake / broken character encoding. |
 | `npm run types:regen` | Pulls live schema from the linked Supabase project and updates `src/integrations/supabase/types.ts`. |
 | `npm run preview` | Locally previews the production build output from `dist/`. |
 
@@ -103,10 +105,13 @@ git checkout -b feat/your-feature-name
 ```
 
 ### 2. Testing Before Committing:
-Ensure typechecking and tests pass locally:
+Ensure all five quality gates pass locally:
 ```bash
 npm run typecheck
 npm test
+npm run build
+npm run lint
+npm run check:text
 ```
 
 ### 3. Submitting Work for Staging:
@@ -133,7 +138,7 @@ Database migrations live in [`supabase/migrations/`](./supabase/migrations/).
 ### Executing Migrations
 When a new migration SQL file is added, apply it to the remote database using the Supabase CLI:
 ```bash
-npx supabase db query --linked -f supabase/migrations/<migration_file_name>.sql
+npx supabase db query --remote -f supabase/migrations/<migration_file_name>.sql
 ```
 
 ### Regenerating TypeScript Database Types

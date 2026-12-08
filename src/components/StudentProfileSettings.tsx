@@ -137,7 +137,7 @@ export function StudentProfileSettings({ open, onOpenChange }: StudentProfileSet
 
     if (!validation.success) {
       const fieldErrors: { displayName?: string; email?: string } = {};
-      validation.error.errors.forEach((err) => {
+      validation.error.issues.forEach((err) => {
         if (err.path[0] === "displayName") {
           fieldErrors.displayName = err.message;
         } else if (err.path[0] === "email") {

@@ -275,7 +275,7 @@ export default function ParentSettingsPage() {
     const validation = profileSchema.safeParse({ displayName });
     if (!validation.success) {
       const fieldErrors: { displayName?: string } = {};
-      validation.error.errors.forEach((err) => {
+      validation.error.issues.forEach((err) => {
         if (err.path[0] === "displayName") fieldErrors.displayName = err.message;
       });
       setErrors(fieldErrors);

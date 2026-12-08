@@ -62,3 +62,7 @@ entrypoint = "./functions/send-admin-invitation/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/send-support-email/index.ts"
+
+[functions.send-password-reset]
+verify_jwt = false
+

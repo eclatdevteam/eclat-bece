@@ -199,7 +199,15 @@ export function SchoolEditTeacherDialog({
           })
           .select("id")
           .single();
-        if (error) throw error;
+        if (error) {
+          if (error.code === "23505") {
+            const duplicateMsg = "Another teacher at this school already uses that email address.";
+            setEmailError(duplicateMsg);
+            toast.error(duplicateMsg);
+            return;
+          }
+          throw error;
+        }
         if (inserted?.id) teacherRecordId = inserted.id;
       } else {
         // Update existing record
@@ -207,7 +215,15 @@ export function SchoolEditTeacherDialog({
           .from("school_teachers")
           .update(profileUpdate)
           .eq("id", teacher.id);
-        if (error) throw error;
+        if (error) {
+          if (error.code === "23505") {
+            const duplicateMsg = "Another teacher at this school already uses that email address.";
+            setEmailError(duplicateMsg);
+            toast.error(duplicateMsg);
+            return;
+          }
+          throw error;
+        }
       }
 
       // If user typed a password into the login section, provision or reset login automatically

@@ -1,9 +1,7 @@
 import { Mail, Phone, MapPin } from "lucide-react";
 import { LinkedInIcon } from "@/components/icons/LinkedInIcon";
 import { Link } from "react-router-dom";
-import logoLight from "@/assets/logo-light.png";
-import logoDark from "@/assets/logo-dark.png";
-import logo from "@/assets/logo.png";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const Footer = () => {
   return (
@@ -14,16 +12,7 @@ export const Footer = () => {
           {/* Logo & Description */}
           <div className="md:col-span-5 space-y-4">
             <Link to="/" className="inline-block">
-              <img
-                src={logoLight}
-                alt="Éclat Logo"
-                className="hidden dark:block h-8 w-auto object-contain"
-              />
-              <img
-                src={logoDark || logo}
-                alt="Éclat Logo"
-                className="block dark:hidden h-8 w-auto object-contain"
-              />
+              <BrandLogo className="h-9 sm:h-10 w-auto object-contain" />
             </Link>
 
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed font-normal">

@@ -45,24 +45,24 @@ import { InviteSuccessDialog } from "./InviteSuccessDialog";
 const inviteSchema = z.object({
   email: z.string().email("Invalid email address"),
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
-  isSuperAdmin: z.boolean().default(false),
-  canManageQuestions: z.boolean().default(true),
-  canManageFlags: z.boolean().default(false),
-  canManageCompetitions: z.boolean().default(true),
-  canManageUsers: z.boolean().default(false),
-  canViewAnalytics: z.boolean().default(true),
+  isSuperAdmin: z.boolean(),
+  canManageQuestions: z.boolean(),
+  canManageFlags: z.boolean(),
+  canManageCompetitions: z.boolean(),
+  canManageUsers: z.boolean(),
+  canViewAnalytics: z.boolean(),
 });
 
 const directSchema = z.object({
   email: z.string().email("Invalid email address"),
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  isSuperAdmin: z.boolean().default(false),
-  canManageQuestions: z.boolean().default(true),
-  canManageFlags: z.boolean().default(false),
-  canManageCompetitions: z.boolean().default(true),
-  canManageUsers: z.boolean().default(false),
-  canViewAnalytics: z.boolean().default(true),
+  isSuperAdmin: z.boolean(),
+  canManageQuestions: z.boolean(),
+  canManageFlags: z.boolean(),
+  canManageCompetitions: z.boolean(),
+  canManageUsers: z.boolean(),
+  canViewAnalytics: z.boolean(),
 });
 
 interface AddAdminDialogProps {

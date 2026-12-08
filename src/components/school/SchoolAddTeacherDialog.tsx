@@ -128,7 +128,15 @@ export function SchoolAddTeacherDialog({
         .select("id")
         .single();
 
-      if (error) throw error;
+      if (error) {
+        if (error.code === "23505") {
+          const duplicateMsg = "Another teacher at this school already uses that email address.";
+          setEmailError(duplicateMsg);
+          toast.error(duplicateMsg);
+          return;
+        }
+        throw error;
+      }
       teacherRowId = teacherRow?.id || null;
 
       // Provision the login account (create-and-link) when requested.
@@ -164,7 +172,6 @@ export function SchoolAddTeacherDialog({
       if (teacherRowId && createLogin) {
         const { error: rollbackError } = await supabase.from("school_teachers").delete().eq("id", teacherRowId);
         if (rollbackError) console.error("Failed to roll back teacher row after error:", rollbackError);
-
       }
       toast.error(err.message || "Failed to register faculty member");
     } finally {

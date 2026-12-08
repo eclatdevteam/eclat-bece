@@ -8,7 +8,8 @@ import { useRedirectIfAuthenticated } from "@/hooks/useRedirectIfAuthenticated";
 import { z } from "zod";
 import { getSafeErrorMessage } from "@/lib/errorUtils";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import eclatlLogo from "@/assets/logo.png";
+import { BrandLogo } from "@/components/BrandLogo";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Invalid email address").max(255),
@@ -137,7 +138,7 @@ export default function SchoolLogInPage() {
       if (error instanceof z.ZodError) {
         toast({
           title: "Validation Error",
-          description: error.errors[0].message,
+          description: error.issues[0]?.message ?? "Invalid input",
           variant: "destructive",
         });
       } else {
@@ -152,46 +153,12 @@ export default function SchoolLogInPage() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    try {
-      setIsLoading(true);
-      localStorage.setItem("pendingRole", "school");
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?role=school`,
-          queryParams: {
-            access_type: "offline",
-            prompt: "select_account",
-          },
-        },
-      });
-
-      if (error) {
-        toast({
-          title: "Google Sign-In Failed",
-          description: getSafeErrorMessage(error),
-          variant: "destructive",
-        });
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: getSafeErrorMessage(error),
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-slate-100 px-4 py-8 font-sans text-slate-900 dark:bg-[#081328] dark:text-[#dce7ff]">
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <div className="flex w-full max-w-[420px] flex-col items-center">
         <div className="animate-fade-in text-center">
-          <img src={eclatlLogo} alt="Eclat Logo" className="mx-auto mb-2 h-16 w-auto" />
+          <BrandLogo className="mx-auto mb-2 h-11 sm:h-12 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[2px] text-slate-600 dark:text-[#b9c5d9]">School Portal</p>
         </div>
 
@@ -225,7 +192,7 @@ export default function SchoolLogInPage() {
             </button>
           </form>
 
-          <button type="button" onClick={handleGoogleLogin} disabled={isLoading} className="mt-3 flex h-9 w-full items-center justify-center gap-2 border border-slate-300 bg-slate-50 text-[12px] font-bold tracking-[1px] text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#2a3a53] dark:bg-[#111b30] dark:text-[#dce7ff] dark:hover:bg-[#1a2a42]">Continue with Google</button>
+          <GoogleAuthButton role="school" mode="login" disabled={isLoading} />
         </section>
 
         <div className="mt-4 w-full max-w-[330px] animate-fade-in text-center">
