@@ -150,7 +150,6 @@ export default function AdminPasswordResetPage() {
       const { data, error } = await supabase.functions.invoke("send-password-reset", {
         body: {
           email: validated.email,
-          siteUrl: window.location.origin,
           role: "admin",
         },
       });
