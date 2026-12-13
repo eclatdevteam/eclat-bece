@@ -63,11 +63,18 @@ export function useQuizAnswers({
         )
       );
 
+      // The first answer to a question is the one that counts. When a submit is
+      // a repeat, the server has kept that first answer and says so here.
+      if (result.replayed) {
+        setSelectedAnswer(result.selected_index);
+        toast.info("Your first answer was kept.");
+      }
+
       if (result.is_correct) {
         setScore((prev) => prev + 1);
       }
       setAnswers((prev) => [...prev, result.is_correct]);
-      setUserResponses((prev) => [...prev, selectedAnswer]);
+      setUserResponses((prev) => [...prev, result.selected_index]);
       setShowFeedback(true);
     } catch (err) {
       console.error("Error submitting answer:", err);

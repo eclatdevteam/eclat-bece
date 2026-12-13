@@ -64,10 +64,13 @@ vi.mock("@/services/quizSession", () => ({
       ],
     },
   ]),
+  saveAssignmentReport: vi.fn().mockResolvedValue(undefined),
   submitQuizAnswer: vi.fn().mockResolvedValue({
     is_correct: true,
     correct_index: 1,
     explanation: "It is basic algebra.",
+    selected_index: 1,
+    replayed: false,
   }),
   completeQuizSession: vi.fn().mockResolvedValue({
     questionAnswerKey: [

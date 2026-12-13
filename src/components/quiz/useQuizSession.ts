@@ -2,13 +2,13 @@ import { useState, useEffect, useCallback } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database } from "@/integrations/supabase/types";
 import {
   startQuizSession,
   completeQuizSession,
   abandonQuizSessionServer,
   isDailyChallengeError,
   getPracticeBank,
+  saveAssignmentReport,
   type SanitizedQuizQuestion,
   type PracticeBankQuestion,
 } from "@/services/quizSession";
@@ -551,7 +551,10 @@ export function useQuizSession({
           }
         }
 
-        if (assignmentId) {
+        // The report of the assignment. The database replaces every result in it,
+        // right or wrong, the answer given, the score, the completion time, with
+        // what it graded, and keeps only the text to show from here.
+        if (assignmentId && sessionCompleted) {
           const questionsSnapshot = {
             questions: questions.map((q, idx) => ({
               id: q.id,
@@ -575,13 +578,14 @@ export function useQuizSession({
             completedAt: new Date().toISOString(),
           };
 
-          await supabase
-            .from("practice_assignments")
-            .update({
-              questions_snapshot:
-                questionsSnapshot as unknown as Database["public"]["Tables"]["practice_assignments"]["Insert"]["questions_snapshot"],
-            })
-            .eq("id", assignmentId);
+          try {
+            await saveAssignmentReport(assignmentId, questionsSnapshot);
+          } catch (reportError) {
+            console.error("Could not store the assignment report:", reportError);
+            toast.error(
+              "Your score was saved, but the report of this assignment could not be stored."
+            );
+          }
         }
 
         clearSessionCache();

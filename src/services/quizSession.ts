@@ -8,6 +8,7 @@
  * from the grading RPC.
  */
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import type {
   GamificationSessionOutcome,
 } from "@/services/gamification/gamificationService";
@@ -45,6 +46,10 @@ export interface SubmitAnswerResult {
   is_correct: boolean;
   correct_index: number | null;
   explanation: string | null;
+  /** What is stored for this question. On a repeated submit it is the first answer. */
+  selected_index: number | null;
+  /** True when the question had already been answered: nothing changed, and the first answer is the one that counts. */
+  replayed: boolean;
 }
 
 export interface QuestionAnswerKeyEntry {
@@ -103,6 +108,26 @@ export async function submitQuizAnswer(
     throw error;
   }
   return data as unknown as SubmitAnswerResult;
+}
+
+/**
+ * Stores the report of a finished assignment.
+ *
+ * The database takes every result from the graded answers: right or wrong, the
+ * answer given, the correct answer, the score, the completion time. From the
+ * snapshot it keeps only what is shown: question text, options, explanation.
+ */
+export async function saveAssignmentReport(
+  assignmentId: string,
+  snapshot: unknown
+): Promise<void> {
+  const { error } = await supabase.rpc("save_assignment_snapshot", {
+    p_assignment_id: assignmentId,
+    p_snapshot: snapshot as Json,
+  });
+  if (error) {
+    throw error;
+  }
 }
 
 export interface PracticeBankQuestion extends SanitizedQuizQuestion {}
