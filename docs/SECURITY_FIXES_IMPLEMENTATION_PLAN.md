@@ -16,7 +16,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | --- | --- |
 | Supabase projects | **One**: `mihobsoagioiknerlgae`, shared by staging (`www.eclatapp.xyz`) and production (`eclatapp.com.ng`). There is no second database to rehearse on. |
 | Scale | 22 students, 16 parents, 4 schools, 5 admins, 68,083 questions. Small, but it is real user data. |
-| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. The history table had 76 of the 89 files when this was written; the 13 missing ones are applied. S0 added a 14th (§10.5). S1's file is recorded. |
+| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 79 of 93: S0's file is the 14th that is applied and not recorded (§10.5); S1 and S2 are recorded. |
 | **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. |
 | Why that matters here | **Write every migration against the live database, not against the files.** When a policy has drifted, address both names (see 0.2). |
 | Exploits | None were run. Every finding comes from reading policy text, privileges and function bodies. |
@@ -202,7 +202,7 @@ Result on 2026-12-13: control not blocked; the other six blocked with `42501`.
 
 **Findings:** H1, M11. **Branch:** `fix/audit-s1-password-reset-link`. **Deploy order:** migration (additive) → Edge Function → client PR.
 
-**Status (2026-12-13, 04:20 UTC): built, not released.** Everything is on the branch, committed. The migration is applied to live. **The Edge Function is not deployed and the client is not released, so H1 and M11 are open on live until 2.4 is done.** What was verified without deploying is in 2.3. This section describes the change as it was built; where that differs from the first version of the plan, it says so.
+**Status (2026-12-13, 04:40 UTC): released.** Merged as PR #50 (`6680e57`). The migration is applied to live and the Edge Function is deployed as version 9. On live, without sending mail: every answer is the generic one, the staging Origin is echoed for CORS and a foreign Origin is not, and the function log shows no error. The staging site serves the client. **Still open: the mailbox checks in 2.3, because no real reset has gone through version 9 yet.** This section describes the change as it was built; where that differs from the first version of the plan, it says so.
 
 ### 2.1 Why
 
@@ -342,6 +342,42 @@ curl -s -D - -X POST "$SUPABASE_URL/functions/v1/send-password-reset" \
 
 **Findings:** H2, H4, M3, M2. **Branch:** `fix/audit-s2-scoring-integrity`. **Deploy order:** see each step; M2 needs three releases in order.
 
+### 3.0 As built, 2026-12-13
+
+**Status.** Steps 3.1, 3.2 and 3.3 are applied to live (05:06 UTC) and verified. Step 3.4 is at release 2: its function is on live (05:10 UTC) and its client change is on the branch. Release 3 waits until that client is released.
+
+| What | Where |
+| --- | --- |
+| 3.1, 3.2, 3.3 | `supabase/migrations/20261213050039_first_answer_final_rpc_only_writes.sql`, applied and recorded |
+| 3.4, release 1 | `supabase/migrations/20261213050759_save_assignment_snapshot.sql`, applied and recorded |
+| 3.1, client | `SubmitAnswerResult` in `src/services/quizSession.ts`; `src/components/quiz/useQuizAnswers.ts` |
+| 3.4, client, release 2 | `saveAssignmentReport` in `quizSession.ts`, called from `src/components/quiz/useQuizSession.ts` |
+| Tests | `src/components/quiz/__tests__/useQuizAnswers.test.tsx` (new), `quizSession.test.ts`, `QuizPage.test.tsx` |
+
+Where the build differs from the steps below:
+
+1. **3.3 has one more statement.** The step drops the two streak policies and the table grants, but leaves `update_student_streak(uuid)` executable by `authenticated`. It was granted on purpose in `20261003180000_rpc_surface_hardening.sql:61`, with a guard that only lets a student act on their own record. The function goes by the last activity date alone, so a student could call it once a day and keep or grow a streak without practising. Nothing in the client calls it. Its one caller is the trigger `on_quiz_result_created`, through `handle_quiz_completion`, which is `SECURITY DEFINER` and runs as its owner. The migration also revokes it from `authenticated` and keeps `service_role`.
+2. **3.4 does not refuse an unanswered question.** A quiz that ran out of time can have questions without a graded answer. The sketch raised an error for those, and the whole report would have been lost. They are stored as not answered: `userResponse` null, `isCorrect` false.
+3. **3.4 takes three more values from the database.** `totalQuestions` is the number of questions in the attempt, so the client cannot shrink it. `correctAnswer` is found the way `submit_quiz_answer` grades, so the report cannot show another right answer next to `isCorrect`. `completedAt` is the assignment's own `completed_at`, the date the parent pages show.
+4. **3.4 checks the payload.** `questions` must be an array of objects, each with the `id` of a question of the attempt. Anything else is refused with `Malformed snapshot`, and nothing is stored.
+
+Verified on 2026-12-13:
+
+- **Rehearsal, rolled back, before and after.** Against live as it was: a second submit overwrote the answer and counted as correct; a participant set `challenger_score`; a student set their streak to 999 and could call the streak function. After the migration: a second submit returns the first answer with `replayed: true`; a participant's update changes nothing, insert and delete are refused, and the opponent can still accept through the RPC; the streak table and the function are refused, and a quiz result still moves the streak through the trigger.
+- **The report function, rolled back, on a real completed assignment.** A payload claiming every answer was right and a score of 100 was stored with the real score, 10 questions, and every result equal to the graded answer. A question without an answer was stored as not answered. Another user, a foreign question, five malformed payloads and a never-completed assignment were all refused, and stored nothing.
+- **On live, through the public API, as the test student.** Three questions answered twice each kept the first answer, including right-then-wrong and wrong-then-right. The stored answers are the first ones. Editing the streak, calling the streak function and calling the report function for an unknown assignment are refused. The report function, given the student's own completed report with every result replaced by a lie, stored the real score, count and results with the text unchanged.
+- The body of each function on live has the same fingerprint as its migration file.
+- **Drift check (§9):** 155 policies. Against the snapshot from before S0, only `students`, `user_roles`, `arena_challenges` and `student_streaks` differ.
+- **Five gates:** type check clean, 202 tests, build OK, lint 0 errors, text check clean.
+
+Not verified:
+
+- A duel played end to end by two students. It needs a second student login.
+- A parent's view of a freshly completed assignment, and the student's review of it. The test student has no pending assignment; it needs a parent login.
+- The streak going up on a new day. The test student had already practised today. The trigger path was checked in the rehearsal.
+
+Side effects on the test student: one more completed practice quiz (1 of 3 right, 23 EP).
+
 ### 3.1 H2 — the first answer is final
 
 The deployed `submit_quiz_answer` ends with `ON CONFLICT (session_id, question_id) DO UPDATE SET selected_index = EXCLUDED.selected_index …` and returns `correct_index` (`20261130140000_scoring_integrity.sql:154-166`). A student can submit anything, read the correct answer, and submit again.
@@ -399,9 +435,13 @@ DROP POLICY IF EXISTS "Students can update own streak" ON public.student_streaks
 REVOKE INSERT, UPDATE, DELETE ON public.student_streaks FROM authenticated;
 ```
 
+As built, the migration also revokes `update_student_streak(uuid)` from `authenticated`: see 3.0, point 1.
+
 **Verify:** the test child completes a quiz on a new day and their streak changes. A direct `PATCH /rest/v1/student_streaks` changes nothing.
 
 ### 3.4 M2 — assignment reports come from the graded answers
+
+**As built, the function on live differs from the sketch below in three ways: see 3.0, points 2 to 4. The sketch is kept as the first design.**
 
 Today the student's client writes the assignment's `questions_snapshot` after completion (`src/components/quiz/useQuizSession.ts:577-585`), and the student's update policy allows every column. So a student can set `score`, `status`, `completed_at`, or write any report for their parents. The guard trigger only protects six configuration columns and the two status values.
 
@@ -461,7 +501,7 @@ Before writing it, confirm the snapshot keys in `useQuizSession.ts:215-232` and 
 
 **Release 2 — client.** Replace the direct update at `useQuizSession.ts:577-585` with `supabase.rpc("save_assignment_snapshot", { p_assignment_id: assignmentId, p_snapshot: questionsSnapshot })`, and surface errors with a toast. Regenerate `types.ts`.
 
-**Release 3 — migration B.**
+**Release 3 — migration B.** Only after the release-2 client is live on `https://www.eclatapp.xyz`. Until then the old client's write has no error handling and would fail silently. To see which client a site serves, look for `save_assignment_snapshot` in the assignment quiz's bundle: `~/.cache/eclat-audit/s1-client-check.mjs` does this for the reset pages and takes the same approach.
 
 ```sql
 -- live name, then the name used in the migration files
@@ -783,9 +823,9 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 ## 11. Not verified when this plan was written
 
 - No exploit was executed against live. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source. H1 and M11 were reproduced offline, against the deployed `send-password-reset` source with stand-ins for Auth, the database and Resend (2.3).
-- The new `send-password-reset` has not run on live: it is not deployed. Whether `PUBLIC_SITE_URL` is set on the project could not be read.
+- No reset with a real mail has gone through the new `send-password-reset` on live. It is deployed as version 9 and was checked on live without sending mail (2.3). Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested offline.
 - `supabase-js` 2.76.1 sends the redirect of `generateLink` on the wire as `redirectTo`. Whether the Auth server reads that key was not checked. It does not affect the mailed link, which the function builds itself.
-- The `save_assignment_snapshot` design (3.4) and `has_permission` (4.3) are new code. They are sketches and need the category-check from §0.4 of the other plan.
+- `save_assignment_snapshot` (3.4) is built and tested; see 3.0. `has_permission` (4.3) is still a sketch and needs the category-check from §0.4 of the other plan.
 - The two notification functions from `20260526090000` have not been compiled against today's schema.
 - Alternatives to `exceljs` were not evaluated.
 - Deployed source was read for `send-password-reset` and `provision-user` only. The other 12 Edge Functions were checked by JWT flag only.

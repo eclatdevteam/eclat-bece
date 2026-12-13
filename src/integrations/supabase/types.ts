@@ -718,8 +718,6 @@ export type Database = {
         }
         Relationships: []
       }
-      // NOTE: hand-declared for phase S1 (20261213034444_password_reset_throttle.sql),
-      // in the form `npm run types:regen` writes it. The next regen replaces this.
       password_reset_request_log: {
         Row: {
           created_at: string
@@ -2214,6 +2212,10 @@ export type Database = {
       respond_arena_challenge: {
         Args: { p_accept: boolean; p_challenge_id: string }
         Returns: Json
+      }
+      save_assignment_snapshot: {
+        Args: { p_assignment_id: string; p_snapshot: Json }
+        Returns: undefined
       }
       search_duel_opponents: {
         Args: { p_limit?: number; p_query?: string }
