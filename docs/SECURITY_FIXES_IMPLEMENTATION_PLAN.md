@@ -16,7 +16,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | --- | --- |
 | Supabase projects | **One**: `mihobsoagioiknerlgae`, shared by staging (`www.eclatapp.xyz`) and production (`eclatapp.com.ng`). There is no second database to rehearse on. |
 | Scale | 22 students, 16 parents, 4 schools, 5 admins, 68,083 questions. Small, but it is real user data. |
-| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. The history table has 76 of the 89 files. The 13 missing ones are applied. |
+| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. The history table had 76 of the 89 files when this was written; the 13 missing ones are applied. S0 added a 14th (§10.5). S1's file is recorded. |
 | **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. |
 | Why that matters here | **Write every migration against the live database, not against the files.** When a policy has drifted, address both names (see 0.2). |
 | Exploits | None were run. Every finding comes from reading policy text, privileges and function bodies. |
@@ -53,9 +53,11 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | N4 | Low | Trigger and helper functions callable through the API | S4 |
 | N7 | Med | Live schema cannot be reproduced from the migration files | S5 |
 | M10 | Low | `exceljs`: 8 advisories (2 high), 966 kB chunk | S6 |
+| M11 | Med | Password-reset e-mail: the `role` field of the request was spliced into the link inside the mail, so any caller could add markup to a genuine reset e-mail. Found while building S1 | S1 |
 | M1 | Med | Any user can self-grant the `school` role | §10 (decision) |
 | M5 | Med | Premium self-granted with no payment | §10 (decision) |
 | N8 | Info | Platform lint: leaked-password protection off, `pg_trgm` in `public`, performance warnings | S4, S6 |
+| N9 | Med | Per-IP limit of `send-verification-email` can be bypassed: it trusts `x-forwarded-for`, which this platform passes through as the caller sent it. Found while building S1 | S4 |
 
 ### 0.4 Sequencing
 
@@ -73,7 +75,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 
 ## 1. Phase S0 — Close the live-only write paths (do first)
 
-**Status: applied to live on 2026-12-13 at 02:16 UTC** as `20261213021600_close_live_only_write_paths.sql`, and verified with the queries and the role probes below. It was applied by hand (not recorded in the migration history table). The regression checks in 1.4 that need a real sign-in — parent creates a child, student completes a quiz — have **not** been run yet. The cron check passed: `expire-arena-challenges` succeeded at 02:30:00 UTC, the first run after the change. The other two jobs are not due until 02:15 UTC (reconcile) and Sunday 23:59 UTC (league reset).
+**Status: applied to live on 2026-12-13 at 02:16 UTC** as `20261213021600_close_live_only_write_paths.sql`, and verified with the queries and the role probes below. It was applied by hand (not recorded in the migration history table). Of the regression checks in 1.4 that need a real sign-in: **a student completes a quiz passed** on 2026-12-13 at 03:31 UTC (practice quiz 5/5, 61 EP, open league week 394 → 455, which is the row `update_student_cohort_points` writes); **a parent creates a child has not been run**, it needs a parent login. The cron check passed: `expire-arena-challenges` succeeded at 02:30:00 UTC, the first run after the change. The other two jobs are not due until 02:15 UTC (reconcile) and Sunday 23:59 UTC (league reset).
 
 **Findings:** N1, N2, N3, H3. **Branch:** `fix/audit-s0-close-live-only-write-paths`. **Deploy order:** migration only. No client or Edge Function change.
 
@@ -198,7 +200,9 @@ Result on 2026-12-13: control not blocked; the other six blocked with `42501`.
 
 ## 2. Phase S1 — Password-reset link
 
-**Findings:** H1. **Branch:** `fix/audit-s1-password-reset-link`. **Deploy order:** migration (additive) → Edge Function → client PR.
+**Findings:** H1, M11. **Branch:** `fix/audit-s1-password-reset-link`. **Deploy order:** migration (additive) → Edge Function → client PR.
+
+**Status (2026-12-13, 04:20 UTC): built, not released.** Everything is on the branch, committed. The migration is applied to live. **The Edge Function is not deployed and the client is not released, so H1 and M11 are open on live until 2.4 is done.** What was verified without deploying is in 2.3. This section describes the change as it was built; where that differs from the first version of the plan, it says so.
 
 ### 2.1 Why
 
@@ -214,11 +218,11 @@ The function is deployed with `verify_jwt = false`, so anyone can call it for an
 
 The function also has no throttle of its own, and the admin link endpoint does not apply Auth's built-in recovery-email limit (there is no frequency check on that path in the source read).
 
-`send-admin-invitation/index.ts:104-114` already does this correctly: it only accepts an `Origin` that is on a fixed list. Copy that approach, using the shared helper.
+`send-admin-invitation/index.ts:104-114` already does this correctly: it only accepts an `Origin` that is on a fixed list. Copy that approach, with the shared list as well as a fixed one (2.2, step 2).
 
 ### 2.2 Steps
 
-1. **Migration** `<ts>_password_reset_throttle.sql` — a log the function checks before sending:
+1. **Migration** `20261213034444_password_reset_throttle.sql`: a log the function checks before sending. The first version of this step relied on RLS alone; as built it also revokes the table from `PUBLIC`, `anon` and `authenticated` and grants it to `service_role`, which is what `20261207201000` does for `verification_request_log`:
 
 ```sql
 -- Part of H1 (phase S1). Throttles the password-reset Edge Function.
@@ -233,61 +237,104 @@ CREATE INDEX IF NOT EXISTS idx_password_reset_log_email_time
   ON public.password_reset_request_log (email_hash, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_password_reset_log_ip_time
   ON public.password_reset_request_log (request_ip, created_at DESC);
-ALTER TABLE public.password_reset_request_log ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
+ALTER TABLE public.password_reset_request_log ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.password_reset_request_log FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.password_reset_request_log TO service_role;
 ```
+
+   Applied to live on 2026-12-13 at 03:47 UTC. It is recorded in the history table as `20261213034444` / `password_reset_throttle`.
 
 2. **`supabase/functions/send-password-reset/index.ts`**
 
    - `:39`: stop reading `siteUrl` from the body.
-   - `:50`: replace the resolution. `allowedOrigins` is exported by `_shared/cors.ts:17` and is driven by the `ALLOWED_ORIGINS` secret. Add it to the function's existing import from `../_shared/cors.ts`.
+   - `:50`: replace the resolution with `resolveAppUrl`, a pure function in the new `_shared/appUrl.ts`:
 
 ```ts
-// The link host never comes from the request body. An allow-listed Origin wins
-// (staging and production share this backend); otherwise the configured URL.
-const headerOrigin = req.headers.get('origin')
-const siteUrl = (
-  (headerOrigin && allowedOrigins().includes(headerOrigin.replace(/\/+$/, '')) ? headerOrigin : null) ||
-  Deno.env.get('PUBLIC_SITE_URL') ||
-  'https://eclatapp.xyz'
-).replace(/\/+$/, '')
+const siteUrl = resolveAppUrl(
+  req.headers.get('origin'),
+  [...KNOWN_APP_ORIGINS, ...allowedOrigins()],
+  Deno.env.get('PUBLIC_SITE_URL') || DEFAULT_APP_URL
+)
 ```
 
-   - Before `generateLink` (`:60`): skip silently unless under the limits. Respond with the same generic "If an account exists…" message either way, so the response reveals nothing.
+     The link host never comes from the request body. The allowed list is the `ALLOWED_ORIGINS` secret (`_shared/cors.ts:17`) **plus** `KNOWN_APP_ORIGINS`, a fixed list equal to the dashboard's Redirect URLs. The first version of this step used the secret alone. That is not enough: probed on 2026-12-13 with anonymous preflights, the live secret allows exactly three origins.
+
+     | Origin | In the live secret | In `KNOWN_APP_ORIGINS` |
+     | --- | --- | --- |
+     | `https://www.eclatapp.xyz` (staging) | yes | yes |
+     | `https://eclatapp.com.ng` (production) | yes | yes |
+     | `http://localhost:8080` | yes | yes |
+     | `https://www.eclatapp.com.ng` | **no** | yes |
+     | `https://eclatapp.xyz` | no | yes |
+     | `http://localhost:5173` | no | yes |
+
+     With the secret alone, a reset asked for on `www.eclatapp.com.ng` would have got the fallback host. A request that shows none of these origins gets `PUBLIC_SITE_URL` when that is an http(s) URL, otherwise `https://eclatapp.xyz`. Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested.
+
+   - Before `generateLink` (`:60`): skip unless under the limits. Respond with the same generic "If an account exists…" message either way, so the response reveals nothing.
      - 3 requests per email address in 15 minutes.
      - 20 requests per IP in an hour.
      - `email_hash` is a SHA-256 of the lower-cased address; never store the address itself.
-     - Insert the log row only when a link was actually generated.
+     - Insert the log row once Resend has accepted the mail.
      - Delete rows older than a day in the same request.
-     - Take the IP from `x-forwarded-for`, first hop, as `send-verification-email` does.
+     - Take the IP from `x-real-ip`, then `cf-connecting-ip` (`clientIp` in `_shared/passwordReset.ts`). **Not from `x-forwarded-for`**, which is what the first version of this step said, copying `send-verification-email`: tested on 2026-12-13, this platform passes that header to the function exactly as the caller sent it, so the IP limit could be sidestepped by changing it on every request. Details in 5.7.
+     - If the log cannot be read, the request is not blocked: the error is logged and the limit is not applied. Two parallel requests can both pass the check, so the limit is not exact.
    - `:64` and `:85` stay as they are; `targetRedirectBase` is now trusted.
    - Remove `siteUrl?: string` from `PasswordResetRequest` (`:16`).
+   - **One answer for every request.** Not in the first version. The function answered `"Password reset link sent successfully", emailSent: true` when it had sent a mail, and the generic sentence when there was no such account. That told a caller whether an address is registered. Sent, skipped and no-account now all return `{ "success": true, "message": "If an account exists with this email, a reset link has been dispatched." }`. Neither page that calls the function reads `message` or `emailSent`.
+   - **M11: `role` is checked.** Not in the first version. `role` came from the body and was spliced into the link (`&role=${role}`), which sits inside `href="…"` in the mail, so any caller could add markup to a genuine reset e-mail sent to any registered address. `parseResetRole` now returns the role only when it is one of `admin`, `student`, `parent`, `school`, `general`, and `general` for anything else. The address shown in the mail body goes through `escapeHtml`, as `_shared/email.ts` asks.
 
-3. **Client:** delete `siteUrl: window.location.origin` from these three calls. The server ignores it after step 2, so this is cleanup only.
+3. **Client:** delete `siteUrl: window.location.origin` from these two calls. The server ignores it after step 2, so this is cleanup only.
 
 | File | Line |
 | --- | --- |
 | `src/pages/PasswordResetPage.tsx` | 172 |
-| `src/pages/AdminUsersPage.tsx` | 302 |
 | `src/pages/AdminPasswordResetPage.tsx` | 153 |
 
-4. **Tests.** The choice of link host is worth a unit test. Put a pure function `resolveAppUrl(origin: string | null, allowed: string[], fallback: string): string` in `supabase/functions/_shared/appUrl.ts` with no Deno APIs, and test it from `src/__tests__/appUrl.test.ts`. If importing from outside `src/` fails the TypeScript config, skip the test and rely on 2.3.
+   The first version of this step also listed `src/pages/AdminUsersPage.tsx:302`. That call goes to `send-admin-invitation`, not to the reset function, and that function already ignores `siteUrl`. It and `src/components/admin/AddAdminDialog.tsx:208` are cleaned up with S3.
 
-### 2.3 Verification
+4. **Tests.** `resolveAppUrl(origin: string | null, allowed: readonly string[], fallback: string): string` is in `supabase/functions/_shared/appUrl.ts` with no Deno APIs, tested from `src/__tests__/appUrl.test.ts`. Importing from outside `src/` works with the current config. The limits, the hash, the client IP and the role check are pure functions in `_shared/passwordReset.ts`, tested from `src/__tests__/passwordReset.test.ts`. 25 tests.
 
-Use a mailbox you control (the leftover mailinator test parent is fine) and read the link in the email.
+5. **Types.** `password_reset_request_log` is declared by hand in `src/integrations/supabase/types.ts`, in the form `npm run types:regen` writes. The next regen replaces it.
 
-| Case | Link host in the email must be |
+### 2.3 What has been verified
+
+On 2026-12-13, with nothing deployed:
+
+- **The table on live.** RLS enabled, no policies, ACL identical to `verification_request_log` (`postgres` and `service_role` only). Anonymous and signed-in callers get `42501` on `SELECT` and `INSERT`; the service role can insert, count, update and delete. Rehearsed in a block that rolls back, then applied at 03:47 UTC.
+- **The history table** has the row `20261213034444` / `password_reset_throttle`.
+- **The function behaves as intended, run offline.** The function file was run in Deno against stand-ins for Auth, the database and Resend: nothing was sent and the live project was not contacted. 35 checks, both with `PUBLIC_SITE_URL` unset and with it set. The same 35 against the deployed v8 fail 17: a `siteUrl` in the body wins even with a production Origin and the mailed link is on `https://attacker.example`, the fourth mail is sent, a hostile `role` adds markup, a missing account gets a different answer. The harness is in `~/.cache/eclat-audit/s1-function-harness/`.
+- **`deno check`** is clean for the function and the two helpers (Deno 2.9.9 through `npx -y deno`; it is not installed). The first build had two type errors in code I added, which this caught.
+- **The five gates:** type check clean, 196 tests, build OK, lint 0 errors, text check clean.
+- **Drift check (§9):** 158 policies, the same count as after S0. Against the snapshot from before S0, only `students` and `user_roles` differ.
+
+Not verified, because it needs the function deployed and a mailbox:
+
+| Case | What must be seen |
 | --- | --- |
-| Request from `http://localhost:8080` | `http://localhost:8080` |
-| Allowed Origin, body `{"siteUrl":"https://attacker.example"}` | the allowed origin |
-| `Origin: https://attacker.example` | `PUBLIC_SITE_URL`, or `https://eclatapp.xyz` if unset |
-| Four requests for the same address within 15 minutes | fourth sends nothing; all four responses identical |
+| Request from `https://www.eclatapp.xyz` | The link in the mail is on `https://www.eclatapp.xyz` |
+| Request from `https://eclatapp.com.ng` | The link is on `https://eclatapp.com.ng` |
+| Allowed Origin, body `{"siteUrl":"https://attacker.example"}` | The link is on the allowed origin |
+| Four requests for the same address within 15 minutes | Three mails; the fourth sends nothing; all four responses identical |
+| Complete a reset end to end on `https://www.eclatapp.xyz`, `general` and `admin` | `/password-reset` and `/admin/reset-password` both work |
 
-Then complete a reset end to end on `https://www.eclatapp.xyz`, for the `general` and the `admin` role (`/password-reset` and `/admin/reset-password`).
+### 2.4 To release
 
-**Rollback:** redeploy the previous function version; `DROP TABLE public.password_reset_request_log`.
+1. Push the branch, open the PR, merge as usual.
+2. Deploy the function: `npx supabase functions deploy send-password-reset`. `verify_jwt` stays `false` (`supabase/config.toml:66`).
+3. Do the mailbox checks in 2.3, then release the client.
 
-**Acceptance:** the four rows as stated; both reset paths work; six gates green.
+After the deploy, this needs no mailbox. It must answer 200 with the generic message, and the headers must not contain `Access-Control-Allow-Origin`:
+
+```bash
+curl -s -D - -X POST "$SUPABASE_URL/functions/v1/send-password-reset" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -H "Origin: https://attacker.example" \
+  -d '{"email":"nobody@example.invalid","siteUrl":"https://attacker.example","role":"admin"}'
+```
+
+**Rollback:** `git checkout staging -- supabase/functions/send-password-reset/index.ts`, redeploy, then `DROP TABLE public.password_reset_request_log;`. The client change can stay: with no `siteUrl` in the body the old function falls back to the `Origin` header, which browsers send.
+
+**Acceptance:** the five rows as stated; both reset paths work; the gates green.
 
 ---
 
@@ -580,6 +627,23 @@ Turn on **Leaked password protection** in the Authentication settings. It is off
 
 **Verify:** `get_advisors` lint 0028 and 0029 shrink to the functions you chose to keep. An admin can still upload a question image; a student JWT cannot. The leaderboard still loads signed in.
 
+### 5.7 N9 — the client IP that Edge Functions trust
+
+`send-verification-email/index.ts:92-97` takes the caller's IP from `x-forwarded-for` first. On this platform the caller chooses that header. Tested on 2026-12-13 with preflights to `send-password-reset` and the edge logs: a request carrying `x-forwarded-for: 1.2.3.4, 5.6.7.8` reached the function with exactly that value. No address was added.
+
+| Header | On this platform |
+| --- | --- |
+| `x-forwarded-for` | Passed through as the caller sent it. Not trustworthy. |
+| `x-real-ip` | Overwritten with the caller's address. |
+| `cf-connecting-ip` | A forged value is refused with 403. |
+
+So the limit of 10 mails per IP per hour in that function can be sidestepped by changing the header on every request. Its per-user cooldown still holds, and the function itself requires a valid JWT: the gateway's `verify_jwt` is off for it, but it calls `auth.getUser` at `:66` and answers 401 without one. It is the only other function that reads an IP header.
+
+1. Replace lines 92-97 with `clientIp((name) => req.headers.get(name))` from `_shared/passwordReset.ts`. Move it to its own file under `_shared/` if you prefer.
+2. Redeploy `send-verification-email`.
+
+**Verify:** in the edge logs for a request that sent a forged `x-forwarded-for`, `request.headers.x_real_ip` equals `request.headers.cf_connecting_ip`. The two were equal for every request seen during the test.
+
 ---
 
 ## 6. Phase S5 — Repair the drift
@@ -659,7 +723,7 @@ Resize each to the largest size it is displayed at and export WebP. `public/og-i
 
 ### 7.5 CI
 
-Add a job that type-checks the Edge Functions (`deno check supabase/functions/*/index.ts`). They have no CI today.
+Add a job that type-checks the Edge Functions (`deno check supabase/functions/*/index.ts`). They have no CI today. `send-password-reset` and its two helpers pass it (Deno 2.9.9). `npx -y deno` runs it without installing Deno. Only `send-password-reset` was checked; the others were not.
 
 ### 7.6 Duplicate notification
 
@@ -674,6 +738,7 @@ The audit noted a duplicate notification on quiz completion. Reproduce it first 
 3. **Apply for real:** `npx supabase db query --remote -f supabase/migrations/<file>.sql`.
 4. **Verify** with the phase's queries and probes.
 5. Check Database → Backups for a recent backup before S2 and later.
+6. **Through the MCP instead.** Rehearse with one `DO` block that ends in `raise exception`, so that it always rolls back (the form in 1.5). `apply_migration` timed out twice on S0 and worked on S1. It writes the history row the other way round from the CLI: `version` is the time it ran and `name` is the string passed to it. Pass the file's timestamp as the name, then put the row into the CLI's form, `version = '<timestamp>'` and `name = '<slug>'`, as was done for S1.
 
 **Timing:** low-traffic hour. Avoid Sunday 23:59 UTC (league reset) and 02:15 UTC (points reconcile).
 
@@ -708,7 +773,7 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 2. **Self-service school accounts (M1).** `provision-user` (deployed v75) gives any user the `school` role and a `schools` row. Options: keep; or mark new schools pending until an admin approves, and hide pending schools from students.
 3. **Premium without payment (M5).** `src/components/parent/DummyPaymentModal.tsx:44` calls `upgrade-premium` (`manage-student-account/index.ts:209`). Options: disable behind a secret that defaults to off; or keep until payments exist.
 4. **Immediate feedback in daily challenge and duels.** After S2 the feedback can no longer be used to change an answer. If product also wants the correct answer withheld until the end, the key is already returned at completion (`complete-quiz-session/index.ts:438-459`); it is a small change to `submit_quiz_answer`.
-5. **Migration history.** Record the 13 hand-applied files with `npx supabase migration repair --status applied <version>`, and apply future migrations with `npx supabase db push` so the history stays true. `repair` writes to the history table; confirm the list before running it.
+5. **Migration history.** Record the 13 hand-applied files with `npx supabase migration repair --status applied <version>`, and apply future migrations with `npx supabase db push` so the history stays true. `repair` writes to the history table; confirm the list before running it. State on 2026-12-13: `20261213021600` (S0) is applied and not recorded; `20261213034444` (S1) is applied and recorded.
 6. **Audit tooling in the repo.** Commit the index and diff scripts under `scripts/audit/` and run the drift check from CI, or keep them as a local tool.
 7. **`http://localhost:5173/**` and `http://localhost:8080/**`** are in the shared project's redirect list. They are needed for local development against this project. Low risk; leave unless you can move development to a preview branch.
 8. **`canManageUsers`** is not enforced in the database. Enforcing it touches user and role management; needs its own design.
@@ -717,7 +782,9 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 
 ## 11. Not verified when this plan was written
 
-- No exploit was executed. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source, not by attack.
+- No exploit was executed against live. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source. H1 and M11 were reproduced offline, against the deployed `send-password-reset` source with stand-ins for Auth, the database and Resend (2.3).
+- The new `send-password-reset` has not run on live: it is not deployed. Whether `PUBLIC_SITE_URL` is set on the project could not be read.
+- `supabase-js` 2.76.1 sends the redirect of `generateLink` on the wire as `redirectTo`. Whether the Auth server reads that key was not checked. It does not affect the mailed link, which the function builds itself.
 - The `save_assignment_snapshot` design (3.4) and `has_permission` (4.3) are new code. They are sketches and need the category-check from §0.4 of the other plan.
 - The two notification functions from `20260526090000` have not been compiled against today's schema.
 - Alternatives to `exceljs` were not evaluated.

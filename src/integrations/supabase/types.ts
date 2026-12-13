@@ -718,6 +718,30 @@ export type Database = {
         }
         Relationships: []
       }
+      // NOTE: hand-declared for phase S1 (20261213034444_password_reset_throttle.sql),
+      // in the form `npm run types:regen` writes it. The next regen replaces this.
+      password_reset_request_log: {
+        Row: {
+          created_at: string
+          email_hash: string
+          id: string
+          request_ip: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email_hash: string
+          id?: string
+          request_ip?: string | null
+        }
+        Update: {
+          created_at?: string
+          email_hash?: string
+          id?: string
+          request_ip?: string | null
+        }
+        Relationships: []
+      }
       practice_assignments: {
         Row: {
           completed_at: string | null
