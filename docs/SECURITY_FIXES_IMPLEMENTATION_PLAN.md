@@ -344,7 +344,7 @@ curl -s -D - -X POST "$SUPABASE_URL/functions/v1/send-password-reset" \
 
 ### 3.0 As built, 2026-12-13
 
-**Status.** Steps 3.1, 3.2 and 3.3 are applied to live (05:06 UTC) and verified. Step 3.4 is at release 2: its function is on live (05:10 UTC) and its client change is on the branch. Release 3 waits until that client is released.
+**Status.** Steps 3.1, 3.2 and 3.3 are applied to live (05:06 UTC) and verified. Step 3.4 is at release 2: its function is on live (05:10 UTC) and its client change is on the branch. Release 3 waits until that client is released on both sites (3.4).
 
 | What | Where |
 | --- | --- |
@@ -501,7 +501,7 @@ Before writing it, confirm the snapshot keys in `useQuizSession.ts:215-232` and 
 
 **Release 2 — client.** Replace the direct update at `useQuizSession.ts:577-585` with `supabase.rpc("save_assignment_snapshot", { p_assignment_id: assignmentId, p_snapshot: questionsSnapshot })`, and surface errors with a toast. Regenerate `types.ts`.
 
-**Release 3 — migration B.** Only after the release-2 client is live on `https://www.eclatapp.xyz`. Until then the old client's write has no error handling and would fail silently. To see which client a site serves, look for `save_assignment_snapshot` in the assignment quiz's bundle: `~/.cache/eclat-audit/s1-client-check.mjs` does this for the reset pages and takes the same approach.
+**Release 3 — migration B.** Only after the release-2 client is live on **both** sites, `https://www.eclatapp.xyz` and `https://eclatapp.com.ng`. Production is served from `main` and keeps the old client until the next release from `staging`. The old client's write has no error handling, so once the policy is gone it fails silently and an assignment completed there has no report. To see which client a site serves, look for `save_assignment_snapshot` in the assignment quiz's bundle: `~/.cache/eclat-audit/s1-client-check.mjs` does this for the reset pages and takes the same approach.
 
 ```sql
 -- live name, then the name used in the migration files
