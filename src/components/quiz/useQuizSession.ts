@@ -212,6 +212,22 @@ export function useQuizSession({
             }
           }
 
+          // An assignment has one attempt; the database refuses a second. So a
+          // completed assignment opens as its report, however it was opened.
+          if (assignment.status === "completed") {
+            if (!isReviewMode) {
+              navigate(`/quiz?assignmentId=${assignmentId}&review=true`, { replace: true });
+              return;
+            }
+            if (!assignment.questions_snapshot) {
+              // Completed before reports were kept.
+              setLoading(false);
+              toast.info("This assignment has no report to review.");
+              navigate("/dashboard/student/assignments");
+              return;
+            }
+          }
+
           if (isReviewMode && assignment.questions_snapshot) {
             const snap = assignment.questions_snapshot as unknown as {
               questions?: Array<Record<string, unknown>>;
@@ -618,6 +634,10 @@ export function useQuizSession({
       );
       return;
     }
+    if (assignmentId) {
+      toast.error("An assignment has one attempt. Ask your parent to assign a new one.");
+      return;
+    }
     try {
       const restarted = await startQuizSession({
         mode: "practice",
@@ -661,6 +681,10 @@ export function useQuizSession({
       );
       return;
     }
+    if (assignmentId) {
+      toast.error("An assignment has one attempt. Ask your parent to assign a new one.");
+      return;
+    }
     if (quizSessionId && !quizComplete) {
       void abandonQuizSessionServer(quizSessionId);
     }
@@ -671,6 +695,7 @@ export function useQuizSession({
   }, [
     isDailyChallenge,
     isDuel,
+    assignmentId,
     quizSessionId,
     quizComplete,
     clearSessionCache,

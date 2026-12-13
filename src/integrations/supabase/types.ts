@@ -2107,6 +2107,7 @@ export type Database = {
         Returns: Json
       }
       get_user_unique_id: { Args: { _user_id: string }; Returns: string }
+      has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -2128,6 +2129,16 @@ export type Database = {
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      issue_certificate: {
+        Args: {
+          p_certificate_type: string
+          p_description: string
+          p_metadata?: Json
+          p_student_id: string
+          p_title: string
+        }
+        Returns: string
+      }
       link_student_to_school: {
         Args: { p_student_code: string }
         Returns: {
@@ -2282,6 +2293,7 @@ export type Database = {
         Args: { p_student_id: string }
         Returns: undefined
       }
+      verify_certificate: { Args: { p_code: string }; Returns: Json }
     }
     Enums: {
       app_role: "student" | "parent" | "school" | "admin" | "teacher"

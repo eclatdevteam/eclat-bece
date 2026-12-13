@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { fetchStudentCertificates, StudentCertificate } from "@/services/gamification/certificateService";
+import { fetchStudentCertificates, toCertificateView, StudentCertificate } from "@/services/gamification/certificateService";
 import { DistinctionCertificateModal } from "@/components/certificate/DistinctionCertificateModal";
 
 export default function StudentProgressPage() {
@@ -394,7 +394,7 @@ export default function StudentProgressPage() {
       <DistinctionCertificateModal
         open={certModalOpen}
         onOpenChange={setCertModalOpen}
-        certificate={selectedCertificate}
+        certificate={selectedCertificate ? toCertificateView(selectedCertificate) : null}
       />
     </div>
   );

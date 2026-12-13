@@ -16,10 +16,10 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | --- | --- |
 | Supabase projects | **One**: `mihobsoagioiknerlgae`, shared by staging (`www.eclatapp.xyz`) and production (`eclatapp.com.ng`). There is no second database to rehearse on. |
 | Scale | 22 students, 16 parents, 4 schools, 5 admins, 68,083 questions. Small, but it is real user data. |
-| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 79 of 93: S0's file is the 14th that is applied and not recorded (§10.5); S1 and S2 are recorded. |
-| **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. |
+| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 82 of 96: S0's file is the 14th that is applied and not recorded (§10.5); S1, S2 and the three files of that day (3.5, the parents' read rule, S3) are recorded. Each of the three was applied through the Supabase MCP, and its history row was corrected to the file's version and name. |
+| **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. One more was found on 2026-12-13: on `quiz_results` the parent's read rule has the same name on live and in the files, but an older expression (N10). The same name does not mean the same rule, so S5 must compare expressions. Found the same day: the school's read rule on `quiz_results` has the same wrong comparison (N14), and `generate_invitation_token` has failed on live since its search path was pinned (4.0), while the file reads as sound. |
 | Why that matters here | **Write every migration against the live database, not against the files.** When a policy has drifted, address both names (see 0.2). |
-| Exploits | None were run. Every finding comes from reading policy text, privileges and function bodies. |
+| Exploits | None were run. Every finding of the audit comes from reading policy text, privileges and function bodies. M12 and M13 were shown in a rehearsal on live that rolled back (3.5), and so was every defect of S3 (4.0). |
 
 ### 0.2 Rules specific to this plan
 
@@ -58,6 +58,14 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | M5 | Med | Premium self-granted with no payment | §10 (decision) |
 | N8 | Info | Platform lint: leaked-password protection off, `pg_trgm` in `public`, performance warnings | S4, S6 |
 | N9 | Med | Per-IP limit of `send-verification-email` can be bypassed: it trusts `x-forwarded-for`, which this platform passes through as the caller sent it. Found while building S1 | S4 |
+| M12 | Med | An assignment can be attempted again after it is completed, and by another student who has its id. The score, the completion time and the report are replaced. Found on 2026-12-13 while checking S2 | 3.5 (applied 2026-12-13) |
+| M13 | Med | What an assignment contains is the client's choice: which questions, how many, and the time limit. Found with M12 | 3.5 (the database picks the questions since 2026-12-13); the time limit is §10 |
+| N10 | Med | Parents cannot read any of their children's quiz results: the live rule compares the child's `parent_id` with the parent's user id. It fails closed. Found on 2026-12-13 | `20261213070538` (applied 2026-12-13) |
+| N11 | Low | No read rule for parents on `student_streaks`. The report page falls back to the profile's streak. Found on 2026-12-13 | S5 |
+| N12 | Low | `send-password-reset`: how long it takes says whether a mail was sent. Found on 2026-12-13 | 2.5 (not built) |
+| N13 | Low | Any admin can write an audit entry under another admin's id, with any action text. Found on 2026-12-13 while checking S3 | S3 (applied 2026-12-13) |
+| N14 | Med | Schools cannot read their students' quiz results: the same wrong comparison as N10, in the rule next to it. Found on 2026-12-13 while building the fix for N10 | `20261213070538` (applied 2026-12-13) |
+| N15 | Low | `generate_invitation_token` fails on live: its search path was pinned to `public`, and `gen_random_bytes` lives in `extensions`. Inviting an admin stopped at the dialog's third step. Part of M6. Found on 2026-12-13 while building S3 | S3 (applied 2026-12-13) |
 
 ### 0.4 Sequencing
 
@@ -75,7 +83,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 
 ## 1. Phase S0 — Close the live-only write paths (do first)
 
-**Status: applied to live on 2026-12-13 at 02:16 UTC** as `20261213021600_close_live_only_write_paths.sql`, and verified with the queries and the role probes below. It was applied by hand (not recorded in the migration history table). Of the regression checks in 1.4 that need a real sign-in: **a student completes a quiz passed** on 2026-12-13 at 03:31 UTC (practice quiz 5/5, 61 EP, open league week 394 → 455, which is the row `update_student_cohort_points` writes); **a parent creates a child has not been run**, it needs a parent login. The cron check passed: `expire-arena-challenges` succeeded at 02:30:00 UTC, the first run after the change. The other two jobs are not due until 02:15 UTC (reconcile) and Sunday 23:59 UTC (league reset).
+**Status: applied to live on 2026-12-13 at 02:16 UTC** as `20261213021600_close_live_only_write_paths.sql`, and verified with the queries and the role probes below. It was applied by hand (not recorded in the migration history table). Of the regression checks in 1.4 that need a real sign-in: **a student completes a quiz passed** on 2026-12-13 at 03:31 UTC (practice quiz 5/5, 61 EP, open league week 394 → 455, which is the row `update_student_cohort_points` writes); **a parent creates a child passed** later that day, with the owner's test parent: the app's Edge Function created the account, the child could sign in and fetch questions, the probes below were refused for that child with a real sign-in, and the parent removed the child again through the app's own call (`s0-parent-check.mjs`). The cron check passed: `expire-arena-challenges` succeeded at 02:30:00 UTC, the first run after the change. The other two jobs are not due until 02:15 UTC (reconcile) and Sunday 23:59 UTC (league reset).
 
 **Findings:** N1, N2, N3, H3. **Branch:** `fix/audit-s0-close-live-only-write-paths`. **Deploy order:** migration only. No client or Edge Function change.
 
@@ -202,7 +210,7 @@ Result on 2026-12-13: control not blocked; the other six blocked with `42501`.
 
 **Findings:** H1, M11. **Branch:** `fix/audit-s1-password-reset-link`. **Deploy order:** migration (additive) → Edge Function → client PR.
 
-**Status (2026-12-13, 04:40 UTC): released.** Merged as PR #50 (`6680e57`). The migration is applied to live and the Edge Function is deployed as version 9. On live, without sending mail: every answer is the generic one, the staging Origin is echoed for CORS and a foreign Origin is not, and the function log shows no error. The staging site serves the client. **Still open: the mailbox checks in 2.3, because no real reset has gone through version 9 yet.** This section describes the change as it was built; where that differs from the first version of the plan, it says so.
+**Status (2026-12-13, 04:40 UTC): released.** Merged as PR #50 (`6680e57`). The migration is applied to live and the Edge Function is deployed as version 9. On live, without sending mail: every answer is the generic one, the staging Origin is echoed for CORS and a foreign Origin is not, and the function log shows no error. The staging site serves the client. **Three real reset mails went through version 9 on 2026-12-13, and a fourth request sent none (2.3). Still open: the inbox itself, and a reset completed end to end.** This section describes the change as it was built; where that differs from the first version of the plan, it says so.
 
 ### 2.1 Why
 
@@ -317,6 +325,10 @@ Not verified, because it needs the function deployed and a mailbox:
 | Four requests for the same address within 15 minutes | Three mails; the fourth sends nothing; all four responses identical |
 | Complete a reset end to end on `https://www.eclatapp.xyz`, `general` and `admin` | `/password-reset` and `/admin/reset-password` both work |
 
+**On 2026-12-13 at 06:14 UTC, through the deployed version 9, with the owner's test parent address** (role `parent`, Origin `https://www.eclatapp.xyz`, a hostile `siteUrl` in every body; `s1-mailbox-check.mjs`). Four requests in four seconds. All four answers were identical and generic, with the Origin echoed for CORS. The function's table has exactly three rows for that address, three seconds apart, each with an IP. The function log shows four calls on version 9, no error, and one line on the fourth: `Password reset request skipped: over the limit`. The first three calls took 0.8 to 1.9 seconds and sent a mail; the fourth took 152 ms.
+
+So the rows "Allowed Origin, hostile `siteUrl`" and "Four requests" hold on the server. Still to be seen in the inbox: the three mails and no more, the link on `https://www.eclatapp.xyz/password-reset?token_hash=` in each, no `attacker.example`, and a reset completed end to end for `parent`, `general` and `admin`. No request has been sent from the production Origin.
+
 ### 2.4 To release
 
 1. Push the branch, open the PR, merge as usual.
@@ -336,6 +348,12 @@ curl -s -D - -X POST "$SUPABASE_URL/functions/v1/send-password-reset" \
 
 **Acceptance:** the five rows as stated; both reset paths work; the gates green.
 
+### 2.5 N12 — the time the function takes says whether a mail was sent
+
+Found on 2026-12-13, in the timings of the check in 2.3. The body of the answer is now the same for everyone, but the time is not. A request that sends a mail takes 0.8 to 1.9 seconds: the link, the mail, the log row. A request that sends nothing returns at once. The fourth request above, over the limit, took 152 ms. From the code, a request for an address without an account takes the same short path, because the link step fails and nothing is sent; that was not timed. A caller can use this to tell which addresses have an account.
+
+**Fix, not built:** answer every request no earlier than a fixed delay after it began, whatever happened on the way. The limits per address and per IP (2.2) already make probing slow. It is one change where the generic answer is returned, and belongs with the next deploy of the function.
+
 ---
 
 ## 3. Phase S2 — Scoring integrity
@@ -344,7 +362,7 @@ curl -s -D - -X POST "$SUPABASE_URL/functions/v1/send-password-reset" \
 
 ### 3.0 As built, 2026-12-13
 
-**Status.** Steps 3.1, 3.2 and 3.3 are applied to live (05:06 UTC) and verified. Step 3.4 is at release 2: its function is on live (05:10 UTC) and its client change is on the branch. Release 3 waits until that client is released on both sites (3.4).
+**Status.** Steps 3.1, 3.2 and 3.3 are applied to live (05:06 UTC) and verified. Step 3.4 is at release 2: its function is on live (05:10 UTC) and its client change is merged as PR #51 (`c462f4a`). On 2026-12-13 at 06:31 UTC `https://www.eclatapp.xyz` served that client and `https://eclatapp.com.ng` still served the old one. Release 3 waits until both do (3.4). **Release 3 does not close M2 on its own:** an assignment could still be attempted again, and by another student who has its id (3.5). That was closed later the same day, in `20261213065245`, so M2 is closed once release 3 is out.
 
 | What | Where |
 | --- | --- |
@@ -370,13 +388,20 @@ Verified on 2026-12-13:
 - **Drift check (§9):** 155 policies. Against the snapshot from before S0, only `students`, `user_roles`, `arena_challenges` and `student_streaks` differ.
 - **Five gates:** type check clean, 202 tests, build OK, lint 0 errors, text check clean.
 
+With the owner's test parent and two test children, after 05:50 UTC, through the public API and with the calls the app makes (`s2-assignment-check.mjs`, `s2-duel-check.mjs`):
+
+- **A duel from challenge to result.** Child 1 issued the challenge and child 2 saw it, pending. Only child 2 could accept it. Child 1 played and scored 3 of 5; one question was answered twice and the first answer was kept. Child 2 played and scored 1 of 5. The duel's scores are those two counts. The winner and the EP follow the rule of `submit_duel_turn`: 80 and 5, with the 30 EP bonus for a third win in a row. Each child was notified and paid once. The same turn sent again changed nothing, and a completed duel takes no further turn. Neither child can change or delete the duel by writing the table, and creating one that way is refused.
+- **An assignment, given and completed.** The parent created it. Child 2 completed it with the calls of the new client and left the last question unanswered, as when a quiz runs out of time. The report went through `save_assignment_snapshot`. The parent's page builds its review from it. What is stored: the graded results, the unanswered question as not answered with its real right answer, and the score of the assignment (67). The client had computed 50, over all four questions.
+- **The streak on a new day.** Child 2 had last practised on 12 October. The assignment quiz moved the streak row to today. The count stayed at 1 because the streak had been broken, which is the rule of the function.
+- **S0's probes with a real sign-in.** A child account created by the test parent could not insert a student row or a role, and could not call the points function or the streak function.
+
 Not verified:
 
-- A duel played end to end by two students. It needs a second student login.
-- A parent's view of a freshly completed assignment, and the student's review of it. The test student has no pending assignment; it needs a parent login.
-- The streak going up on a new day. The test student had already practised today. The trigger path was checked in the rehearsal.
+- The streak rising by one. It needs a quiz on the day after a day with practice, and both children practised today. The rise was shown in the rehearsal only.
+- The pages in a browser. The parent's review and the student's review were checked by repeating what those pages read and compute, not by opening them.
+- The inbox for S1 (2.3).
 
-Side effects on the test student: one more completed practice quiz (1 of 3 right, 23 EP).
+Side effects on the test accounts: child 1, one more completed practice quiz (1 of 3 right, 23 EP) and one duel won (110 EP); child 2, two completed assignments (0 and 67) and one duel lost (44 EP in all); the test parent, two assignments given and three reset mails in its inbox. One child account was created for the S0 check and removed again.
 
 ### 3.1 H2 — the first answer is final
 
@@ -501,7 +526,7 @@ Before writing it, confirm the snapshot keys in `useQuizSession.ts:215-232` and 
 
 **Release 2 — client.** Replace the direct update at `useQuizSession.ts:577-585` with `supabase.rpc("save_assignment_snapshot", { p_assignment_id: assignmentId, p_snapshot: questionsSnapshot })`, and surface errors with a toast. Regenerate `types.ts`.
 
-**Release 3 — migration B.** Only after the release-2 client is live on **both** sites, `https://www.eclatapp.xyz` and `https://eclatapp.com.ng`. Production is served from `main` and keeps the old client until the next release from `staging`. The old client's write has no error handling, so once the policy is gone it fails silently and an assignment completed there has no report. To see which client a site serves, look for `save_assignment_snapshot` in the assignment quiz's bundle: `~/.cache/eclat-audit/s1-client-check.mjs` does this for the reset pages and takes the same approach.
+**Release 3 — migration B.** Only after the release-2 client is live on **both** sites, `https://www.eclatapp.xyz` and `https://eclatapp.com.ng`. Production is served from `main` and keeps the old client until the next release from `staging`. The old client's write has no error handling, so once the policy is gone it fails silently and an assignment completed there has no report. To see which client a site serves: `~/.cache/eclat-audit/s2-client-check.mjs https://www.eclatapp.xyz`. It reads the quiz page's bundle without signing in. On 2026-12-13 at 06:31 UTC the answer was yes for `https://www.eclatapp.xyz` and no for `https://eclatapp.com.ng`.
 
 ```sql
 -- live name, then the name used in the migration files
@@ -511,11 +536,91 @@ DROP POLICY IF EXISTS "Students can update own assignments" ON public.practice_a
 
 **Verify:** the test child completes an assignment. The parent's report (`ParentAssignmentsPage.tsx`, `MyChildren.tsx`, `ParentDashboard.tsx`) shows the questions and the server score. Calling the RPC with `score: 100` in the payload stores the real score. A direct `PATCH` on `score` changes nothing.
 
+### 3.5 M12 — an assignment can be attempted again, and by another student
+
+Found on 2026-12-13 while running the checks in 3.0. **Applied on 2026-12-13** as `20261213065245_assignment_once_server_picked_questions.sql`, together with the first half of M13. Release 3 does not close it, because nothing here goes through the student's write on the table.
+
+`start_quiz_session` stores whatever `p_assignment_id` it is given, without looking at the assignment. `finalize_quiz_session`, which runs as its owner, then runs `UPDATE practice_assignments SET status = 'completed', score = …, completed_at = now() WHERE id = v_session.assignment_id`. The completion function checks that the session belongs to the caller. Nothing checks that the assignment does, or that it is still open.
+
+Rehearsed on live, rolled back, as the second test child (`~/.cache/eclat-audit/`):
+
+- **A second session on the child's own completed assignment was allowed.** One question, answered right. The assignment went from 67 to 100 and its completion time was replaced. `save_assignment_snapshot` then built the report from the new session: one question, score 100.
+- **A session on the other child's completed assignment was allowed.** Its id was all that was needed. That assignment went from 90 to 100 with today's time, still assigned to the same child.
+
+No crafted request is needed for the first. The quiz page starts a session whenever it is opened with an `assignmentId` and without `review=true` (`useQuizSession.ts:215`). The report shows the right answers, so a student can read them and take the assignment again.
+
+No sign of use on 2026-12-13: of 23 completed assignments, 0 have a quiz by another student and 0 have a one-question quiz. One has two completed quizzes, a minute apart on 2026-10-09, which looks like a page opened twice.
+
+**The fix.** Two small changes, both `CREATE OR REPLACE` so the privileges stay as they are (0.2). The file was built from the live definitions and rehearsed on its exact text, checked by fingerprint before it ran:
+
+1. `start_quiz_session`: a session may name an assignment only if that assignment was given to the caller and is not completed. Otherwise it answers `This assignment is not open for you`.
+2. `finalize_quiz_session`: an assignment is marked completed only if it was given to the session's student and is not completed.
+
+With the change, in the same rehearsal, a second session on a completed assignment, a session on another child's completed assignment and a session on another child's open assignment were all refused. A first attempt on the child's own open assignment worked from start to finish, and so did a practice quiz without an assignment. A session inserted behind the check, on a completed assignment, counted as a quiz and left the assignment as it was.
+
+**Verified on live after applying, with the test accounts** (`~/.cache/eclat-audit/s2-assignment-check.mjs`). The parent assigned 3 questions. The child's client sent 1 question of its own and a subject that does not exist, and got the assignment's 3 questions, on its subject and its topics. The assignment completed once, at 50. A second attempt and the other child were refused, and the score and the completion time were unchanged. The report was stored and the parent read it.
+
+**What changes for users.** An assignment has one attempt. To let a child try again, the parent assigns a new one. The client sends a completed assignment to its report, however it was opened, and offers no "Try Again" and no "Practice New Questions" on the result of an assignment (branch `fix/audit-s3-accounts-and-admin`, the same pull request as S3). Before that, a completed assignment opened without `review=true` started a second attempt.
+
+**14 of the 23 completed assignments on live have no report.** They were completed before reports were kept, and opening one of them used to start a second attempt. Now the page says the assignment has no report to review and returns to the assignments, and the card on the dashboard shows no button for them.
+
+**Decided by the owner on 2026-12-13** (§10, item 9): apply. It did not depend on the client, so it went before release 3.
+
+**Related, and a design decision: M13.** The same rehearsal shows that the student's client decides what an assignment contains. `start_quiz_session` takes any question ids of the student's class year, in any number: an open assignment that asked for 5 questions on Algebra was completed with a one-question session. The time limit is kept by the client alone (`useQuizSession.ts:212`). **The first half is applied in the same file:** the database picks the questions when an assignment starts, `num_questions` of them from the assignment's subject and topics for the student's class year, and the ids the client sends are not used. **The time limit is still the client's alone.** Options in §10, item 10.
+
 ---
 
 ## 4. Phase S3 — Invitations, admin permissions, certificates
 
-**Findings:** M6, M9, M8, N6. **Branch:** `fix/audit-s3-accounts-and-admin`. **Deploy order:** migration → Edge Functions (`complete-quiz-session` only, for certificates) → client.
+**Findings:** M6, M9, M8, N6, N13. **Branch:** `fix/audit-s3-accounts-and-admin`. **Deploy order:** migration → Edge Functions (`complete-quiz-session` only, for certificates, and only under option B in 4.0) → client.
+
+### 4.0 As built on 2026-12-13
+
+**Status.** Applied. `20261213072137_admin_invitations_permissions_certificates.sql` is on live and recorded in the history. Its client half is on branch `fix/audit-s3-accounts-and-admin`, with the client half of 3.5. No Edge Function was deployed: certificates went with option A.
+
+**One file, five parts, each with its own piece of the ROLLBACK block:** 1a the token generator (N15), 1b the invitation lookup (M6), 2 `finalize_admin_creation` (M9), 3 `has_permission` and 23 rules (M8), 4 certificates (N6), 5 the audit entry (N13). Functions and rules were taken from the live definitions and changed by exact text replacement. It was built after the check below, and the check is kept because it says why the file differs from the steps.
+
+What was checked:
+
+- **Invitations.** 6 on the table, all accepted, the newest from 2026-09-01, none pending. `get_invitation_details(text)` can be run by `postgres`, `authenticated` and `service_role` only. So 4.1 stands.
+- **`finalize_admin_creation(uuid, uuid)`.** `SECURITY DEFINER`, runnable by `authenticated`. It has no caller in the repo, and the deployed `create-admin-user` (version 30) writes the role and the admin row itself. Given the id of a pending invitation, it makes any user an admin, super if the invitation says so. So 4.2 stands. The revoke cannot break an Edge Function: one that uses the service key keeps the right to call it.
+- **The permission flags.** The rules on the ten tables are the ones 4.3 lists, under the same names as in the migration files. No other rule lets anyone but admins write there, so schools and teachers are not affected. Of the five admins, four are super and the fifth has every flag on, so the change costs none of them anything. The admin area already hides each page behind the same flag (`src/components/AdminLayout.tsx:50-110`), and only super admins get the settings form (`src/pages/AdminSettingsPage.tsx:569`). No function called `has_permission` exists.
+- **Certificates.** 0 rows. Nothing issues one: `issueCertificate` and `checkAndAwardMilestoneCertificates` in `src/services/gamification/certificateService.ts` have no caller, and `complete-quiz-session` has no certificate logic. One student is in league tier 8 today.
+
+What to change in the steps:
+
+1. **4.1 returns `json`, not `jsonb`.** That is the type on live, and `CREATE OR REPLACE` cannot change it. The body uses `json_build_object`.
+2. **4.1 should return `invited_by` too.** The deployed `create-admin-user` reads `invitation.invited_by` twice: as the `created_by` of the new admin, and as the admin of the audit entry. Neither the live body nor the sketch returns it. The audit column takes a null, so the flow works without it, but the new admin has no `created_by` and the entry no admin.
+3. **4.4 has no engine to move.** Step 2 assumes the completion function awards certificates. It does not. Doing step 2 would launch the feature, not move it: the student in tier 8 would get a certificate on their next quiz. This is the owner's decision (§10, item 12). Option A closes the hole with the migration and the client and deploys no Edge Function. Option B also awards the three certificates from the completion function, and needs its deploy.
+4. **4.4: longer verification codes.** The client makes `ECLAT-CERT-2026-` plus 4 characters out of 31, about 900,000 a year. `verify_certificate` is open to anonymous callers, so anyone could go through them and collect the names of certificate holders. The table is empty, so the format can change now: 8 characters. The examples on the verification page change with it (`src/pages/CertificateVerificationPage.tsx:92` and `:108`).
+5. **4.4: what the public lookup returns.** The page shows the code, the student's name, the school, the academic year, the title, the description and the date (`src/pages/CertificateVerificationPage.tsx:138-168`). The function returns those as plain fields, and nothing else: no `student_id`, no `metadata`.
+
+**New, low: N13, `log_admin_action`.** Any admin can write an audit entry under another admin's id, with any action text. The wrapper checks that the caller is an admin, not which one. Fix it in the same migration: unless the caller is the service role, the entry's admin is the caller's own admin row.
+
+**Three more things found while building.**
+
+6. **The token generator fails on live (N15).** `AddAdminDialog.tsx:163` calls `generate_invitation_token` for its third step, and on live that answers `function gen_random_bytes(integer) does not exist`. `20261129120000_function_hardening.sql` pinned the function's search path to `public`, and `gen_random_bytes` lives in `extensions`. The file qualifies that one call. Every other function with a pinned search path was searched for the same mistake; there is none.
+7. **The flags rule has one condition.** "Admins can view and manage flags" is `FOR ALL` with `USING` only on live. The file keeps that.
+8. **The rules keep who they apply to.** The competitions rules and the question-table rules name no role on live, so the new ones name none.
+
+**Verify.** No admin has a flag turned off, so the flags were checked with role probes in a block that rolls back (1.5): a flag was turned off inside the block, each write was tried, and the block rolled back.
+
+**Verified.**
+
+- **Rehearsal on live, rolled back, on the file's exact text:** 81 checks, all passed. Before the migration each defect was shown: the generator fails, a visitor cannot run the lookup, the lookup says why a link is bad, `finalize_admin_creation` is open to every signed-in user, a role label alone reads all 27 flags, a visitor lists certificates, a student inserts one, an admin writes an audit entry under another admin. After it: the generator runs; a visitor with a valid link gets exactly the seven fields, and an expired, an accepted, an unknown and a short link get one answer; `finalize_admin_creation` is closed to signed-in users and open to the service role; `has_permission` is true for a super admin and for an admin whose row holds the flag, and false for a missing key, null, the word `"true"`, an unknown key, a signed-in user without an admin row, a role label, and a visitor; each of the nine tables passes with its flag and not without; settings pass for a super admin and not for another admin; insert, update and delete hold that one condition, the rules for reading are the same as before, and so is their number; a student still can flag a question; a certificate is read by its student, their parent and admins, and by nobody else; a student cannot insert, change or delete one, nor another student; the public lookup answers with exactly the eight shown fields, typed in small letters with spaces and without the word ECLAT, and gives one answer to a wrong code, the old format and nothing; `issue_certificate` is for the service role only, makes a code of the new shape, and issues a title once; a second row with the same title is refused by an index; an admin's audit entry carries their own row, a non-admin is refused, and the service role still names the admin.
+- **Against the catalog after applying:** the fingerprints of the six functions equal the file's; 23 rules stand under their old names (18 through `canManageQuestions`, 3 through `canManageCompetitions`, 1 through `canManageFlags`, the settings rule for a super admin only); no rule goes through the role label; the certificates table is closed to visitors and read-only for signed-in users; the number of rules on every table is what it was.
+- **Through the public API** (`~/.cache/eclat-audit/s3-api-check.mjs`), 22 checks, as a visitor, a student and the test parent.
+- **The five client gates:** type check, 209 tests, build, lint with no error, text check.
+
+**The first attempt to apply timed out and did not reach the database.** Nothing had changed: no history row, no new function, no lock held, nothing in the log. The second attempt went through at once.
+
+**Not verified.**
+
+- **An invitation from the dialog to the first sign-in.** It needs a super admin and a mailbox (§10, item 13).
+- **The admin pages in a browser.** No admin has a flag off, so the flags were tried inside the rehearsal only.
+- **The verification page with a real certificate.** None exists.
+
+**Deploy order.** Option A: migration, then the client. The old client keeps working against the new rules, because there is no certificate to show. Option B: migration, then `complete-quiz-session`, then the client.
 
 ### 4.1 M6 — admin invitations have not worked since 2026-10-03
 
@@ -553,6 +658,10 @@ GRANT EXECUTE ON FUNCTION public.get_invitation_details(text) TO anon, authentic
 ```
 
 The live body also returned `status` and gave different errors for accepted and expired invitations. Before applying, grep which fields `create-admin-user` reads from the result and keep any it needs. The token is random and long, so the anonymous lookup is safe; one error message for every failure reveals nothing about a token.
+
+**As checked (4.0):** the function returns `json` on live, so the sketch above must say `RETURNS json` and use `json_build_object`. It must also return `invited_by`, which `create-admin-user` reads.
+
+**As built (4.0):** the file does both, and repairs `generate_invitation_token` first (N15). Without that, the dialog never reaches this lookup.
 
 **Verify:** invite a mailbox you control, open the link, set a password, sign in to the admin area. `admin_invitations.status` is `accepted`.
 
@@ -593,6 +702,8 @@ Each new policy uses `USING ((SELECT public.has_permission('<key>')))` and, for 
 - Do the one for `flagged_questions` first; it has the only non-`admins`-based admin policy in the schema.
 - `canManageUsers` is left alone — see §10.
 
+**As built (4.0):** `has_permission` is true only for a super admin, or for an active admin whose row holds the flag as the boolean `true`. The rules of `subjects` were not touched: they hold the same test written out in full.
+
 **Verify:** with an admin whose `canManageCompetitions` is false, insert into `competitions` fails with `42501`; with it true, it succeeds. Undo the test row.
 
 ### 4.4 N6 — certificates
@@ -606,6 +717,10 @@ Today a student's browser inserts the certificate (`src/services/gamification/ce
 3. **Client.** `issueCertificate` (`certificateService.ts:40-91`) calls the Edge Function; `verifyCertificateByCode` (`:97-122`) calls `verify_certificate`; `fetchStudentCertificates` (`:127-139`) is unchanged.
 
 **Verify:** earning a certificate creates the row server-side; the public verification page works signed out; a direct insert into `student_certificates` fails with `42501`.
+
+**As checked (4.0):** nothing issues certificates today, so step 2 would launch the feature. Whether to do it is §10, item 12. The verification code gets 8 characters, and the public lookup returns only what the page shows.
+
+**As built (4.0), option A.** Step 1 is applied. The code is `ECLAT-XXXX-XXXX`: eight characters out of 31, found also by the eight alone, in any case, without spaces or dashes. The lookup answers `{valid: false}` to everything that is not a certificate. In the client, `verifyCertificateByCode` calls `verify_certificate`, and the code that issued certificates from the browser is gone (`generateVerificationCode`, `issueCertificate`, `checkAndAwardMilestoneCertificates`; they had no caller). Step 2 is not done.
 
 ---
 
@@ -697,6 +812,9 @@ These were never deployed: four triggers (`:215-216`, `:361-362`, `:417-418`, `:
 1. Copy the two functions and four triggers into the new migration.
 2. Rehearse. The functions were written in May; confirm they compile against today's schema (`questions_snapshot`, `created_by_teacher_id`) and that the notification rate-limit trigger accepts them.
 3. Create the parent assignment policies under the names the files use ("Parents can view their children's assignments", "Parents can update their children's assignments", "Parents can create assignments for their children") and drop the four live-only names: "Parents can create assignments", "Parents can view assignments they created", "Students can view assignments assigned to them", "Students can update assignments assigned to them". Recreate the student read policy as "Students can view own assignments".
+4. **N10, `quiz_results`. Done on 2026-12-13** in `20261213070538_parent_and_school_read_quiz_results.sql`, with the school's rule too (N14), which had the same wrong comparison. What was wrong: the rule "Parents can view their children's quiz results" has the same name on live and in the files, but live still has the expression of `20251107085341_….sql:51`, which compares `students.parent_id` with `auth.uid()`. No parent's row id equals their user id (0 of 16 on 2026-12-13), so no parent can read a child's quiz result. The expression in `20260526090000_parent_student_accounts_assignments.sql:163-170`, through `parents.user_id`, is right and was never applied. Drop the policy and recreate it with that expression. It can go earlier, on its own: it only gives parents a read they are meant to have (§10, item 11).
+5. **N11, `student_streaks`:** there is no read rule for parents. `ParentReportsPage.tsx:147` reads the table, gets nothing, and falls back to the profile's `streak_count`. If parents should read it, add "Parents can view their children's streaks" with the expression of the rule on `student_topic_mastery`.
+6. **Compare expressions, not only names.** The rule in step 4 has the same name on live and in the files, which is why the first comparison (§9) missed it. Before writing this migration, compare the expression of every policy that exists under the same name in both.
 
 ### 6.2 Make a fresh build match live
 
@@ -817,15 +935,25 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 6. **Audit tooling in the repo.** Commit the index and diff scripts under `scripts/audit/` and run the drift check from CI, or keep them as a local tool.
 7. **`http://localhost:5173/**` and `http://localhost:8080/**`** are in the shared project's redirect list. They are needed for local development against this project. Low risk; leave unless you can move development to a preview branch.
 8. **`canManageUsers`** is not enforced in the database. Enforcing it touches user and role management; needs its own design.
+9. **One attempt per assignment (M12, 3.5). Decided on 2026-12-13: applied.** An assignment is started only by the student it was given to and only while it is open.
+10. **What an assignment contains (M13, 3.5). Half decided on 2026-12-13.** The database now picks the questions when an assignment starts. **Open: the time limit**, which is still kept by the client alone, so a modified client can take as long as it likes. Options:
+    - **A. Leave it.** A child who runs out of time keeps what the app does today: the answers given so far are graded and the rest is stored as not answered.
+    - **B. Keep the first score and record the truth (recommended).** `quiz_sessions.started_at` already says when the attempt began. `finalize_quiz_session` compares it with the assignment's `duration`, and when the attempt is over the time it stores that in the report, with the minutes taken. Nothing is refused, so no child loses work, and an honest client is never late, because the app submits at the timer. The parent's review can then show "took 25 of 20 minutes". No Edge Function deploy: the report is written by `save_assignment_snapshot`, which the database already corrects (3.4). A small client change shows it.
+    - **C. Refuse what is late.** `submit_quiz_answer` refuses an answer once the time is up, and completion grades only what came in time. This is enforced for everyone, but a child whose phone sleeps or closes loses the rest with no way back, and it changes what a child sees at the timer.
+11. **Parents' view of results (N10, N11). N10 and N14 are applied** (2026-12-13, `20261213070538`). **Open: N11**, the read rule for parents on `student_streaks`, left for S5.
+12. **Certificates (N6, 4.4). A was applied on 2026-12-13,** as the default, since nothing issues a certificate: a student can no longer issue one and the public can no longer list them. **Open: B**, awarding. It needs `complete-quiz-session` to call `issue_certificate` after `finalize_quiz_session`, which exists for the service role, and its deploy. One student is in league tier 8 and would receive a certificate at the next quiz. Say if A was not the choice.
+13. **An invitation from the dialog to the first sign-in (M6, 4.1).** Every step is verified on its own. The whole path has not been run: it needs a super admin and a mailbox you control.
 
 ---
 
 ## 11. Not verified when this plan was written
 
 - No exploit was executed against live. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source. H1 and M11 were reproduced offline, against the deployed `send-password-reset` source with stand-ins for Auth, the database and Resend (2.3).
-- No reset with a real mail has gone through the new `send-password-reset` on live. It is deployed as version 9 and was checked on live without sending mail (2.3). Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested offline.
+- Three real reset mails went through the new `send-password-reset` on live on 2026-12-13, and the fourth request sent none (2.3). Nobody has read the mails yet. Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested offline.
+- M12, M13, N10 to N15 were found on 2026-12-13, after the audit. Applied that day: M12 and the first half of M13 (3.5), N10 and N14 (`20261213070538`), N13 and N15 (S3). Not applied: the time limit of an assignment (§10, item 10), N11 and N12. N12 is from four timings.
+- S3 is applied (4.0). The permission flags were tried inside a rehearsal that rolled back, with an admin whose flag was turned off there. No real admin has a flag off, no admin page was opened in a browser, and no invitation was run from the dialog to the first sign-in.
 - `supabase-js` 2.76.1 sends the redirect of `generateLink` on the wire as `redirectTo`. Whether the Auth server reads that key was not checked. It does not affect the mailed link, which the function builds itself.
-- `save_assignment_snapshot` (3.4) is built and tested; see 3.0. `has_permission` (4.3) is still a sketch and needs the category-check from §0.4 of the other plan.
+- `save_assignment_snapshot` (3.4) is built and tested; see 3.0. `has_permission` (4.3) is built and applied.
 - The two notification functions from `20260526090000` have not been compiled against today's schema.
 - Alternatives to `exceljs` were not evaluated.
 - Deployed source was read for `send-password-reset` and `provision-user` only. The other 12 Edge Functions were checked by JWT flag only.

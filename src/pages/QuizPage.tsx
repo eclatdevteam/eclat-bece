@@ -260,6 +260,7 @@ export default function QuizPage() {
         gamificationOutcome={gamificationOutcome}
         isDailyChallenge={isDailyChallenge}
         isDuel={isDuel}
+        isAssignment={Boolean(assignmentId)}
         dailyChallengeCountdown={dailyChallengeCountdown}
         onInspectQuestion={(index) => {
           setSnapshotInitialIndex(index);

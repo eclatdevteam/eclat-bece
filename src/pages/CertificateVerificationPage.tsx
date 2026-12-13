@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ShieldCheck, AlertCircle, Search, Award, CheckCircle2, ArrowLeft, Printer, Sparkles } from "lucide-react";
-import { verifyCertificateByCode, StudentCertificate } from "@/services/gamification/certificateService";
+import { verifyCertificateByCode, PublicCertificate } from "@/services/gamification/certificateService";
 import { DistinctionCertificateModal } from "@/components/certificate/DistinctionCertificateModal";
 import { useTheme } from "next-themes";
 import logoDark from "@/assets/logo-dark.png";
@@ -23,7 +23,7 @@ export default function CertificateVerificationPage() {
   const [result, setResult] = useState<{
     performed: boolean;
     valid: boolean;
-    certificate?: StudentCertificate;
+    certificate?: PublicCertificate;
     error?: string;
   }>({ performed: false, valid: false });
 
@@ -89,7 +89,7 @@ export default function CertificateVerificationPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-bold">Enter Verification Code</CardTitle>
             <CardDescription className="text-xs">
-              Found at the bottom right corner of any official Éclat certificate (e.g., ECLAT-CERT-2026-X9Q2)
+              Found at the bottom right corner of any official Éclat certificate (e.g., ECLAT-X9Q2-7M4K)
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -105,7 +105,7 @@ export default function CertificateVerificationPage() {
                 <Input
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. ECLAT-CERT-2026-9F7K"
+                  placeholder="e.g. ECLAT-7M4K-9Q2T"
                   className="pl-10 font-mono font-bold tracking-wider uppercase h-11"
                 />
               </div>
@@ -144,10 +144,10 @@ export default function CertificateVerificationPage() {
                   <div>
                     <p className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Recipient</p>
                     <p className="text-2xl font-serif font-black text-foreground">
-                      {result.certificate.metadata?.student_name || "Official Scholar"}
+                      {result.certificate.student_name || "Official Scholar"}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {result.certificate.metadata?.school_name} • {result.certificate.metadata?.academic_year}
+                      {[result.certificate.school_name, result.certificate.academic_year].filter(Boolean).join(" • ")}
                     </p>
                   </div>
 
