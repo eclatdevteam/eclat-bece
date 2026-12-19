@@ -18,6 +18,7 @@ import { PointBreakdownLedger } from "@/components/gamification/PointBreakdownLe
 import type { GamificationSessionOutcome } from "@/services/gamification/gamificationService";
 import { getDailyChallengeCountdown } from "@/services/gamification/dailyChallengeEngine";
 import type { DuelOutcomeState } from "./types";
+import { describeTimeTaken } from "@/utils/timeTaken";
 
 interface DailyChallengeLockedViewProps {
   countdown: string;
@@ -102,10 +103,14 @@ interface QuizResultSummaryProps {
   totalQuestions: number;
   answers: boolean[];
   assignmentDuration: number | null;
+  /** How long the child took on this assignment, in minutes; null when none was recorded. */
+  timeTaken: number | null;
   duelOutcome: DuelOutcomeState | null;
   gamificationOutcome: GamificationSessionOutcome | null;
   isDailyChallenge: boolean;
   isDuel: boolean;
+  /** An assignment has one attempt, so its result offers no way to start another. */
+  isAssignment: boolean;
   dailyChallengeCountdown: string;
   onInspectQuestion: (index: number) => void;
   onNavigatePractice: () => void;
@@ -121,10 +126,12 @@ export function QuizResultSummary({
   totalQuestions,
   answers,
   assignmentDuration,
+  timeTaken,
   duelOutcome,
   gamificationOutcome,
   isDailyChallenge,
   isDuel,
+  isAssignment,
   dailyChallengeCountdown,
   onInspectQuestion,
   onNavigatePractice,
@@ -136,6 +143,7 @@ export function QuizResultSummary({
 }: QuizResultSummaryProps) {
   const percentage = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
   const isPassed = percentage >= 50;
+  const taken = describeTimeTaken(timeTaken, assignmentDuration);
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -173,6 +181,18 @@ export function QuizResultSummary({
               >
                 <Clock className="w-3.5 h-3.5 text-primary" />
                 <span>{assignmentDuration} Min Limit</span>
+              </Badge>
+            )}
+            {taken && (
+              <Badge
+                variant="outline"
+                data-testid="time-taken"
+                className={`text-xs sm:text-sm font-semibold px-3 py-1 rounded-full flex items-center gap-1.5 border bg-background/50 ${
+                  taken.over ? "border-amber-500/40 text-amber-600" : "border-primary/30"
+                }`}
+              >
+                <Clock className={`w-3.5 h-3.5 ${taken.over ? "text-amber-500" : "text-primary"}`} />
+                <span> Took {taken.text}</span>
               </Badge>
             )}
           </div>
@@ -355,6 +375,32 @@ export function QuizResultSummary({
             >
               <Swords className="w-5 h-5" />
               Return to Duel of Minds
+            </Button>
+            <Button
+              onClick={onBackToDashboard}
+              variant="ghost"
+              className="w-full font-semibold h-11"
+              size="lg"
+            >
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to Dashboard
+            </Button>
+          </div>
+        ) : isAssignment ? (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-left">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                An assignment has one attempt. To try this topic again, ask your parent to assign a new one, or practice it on your own.
+              </p>
+            </div>
+            <Button
+              onClick={onNavigatePractice}
+              variant="default"
+              className="w-full gap-2 font-bold text-base h-12 shadow-md bg-primary text-primary-foreground"
+              size="lg"
+            >
+              <Sparkles className="w-5 h-5" />
+              Practice by Topic
             </Button>
             <Button
               onClick={onBackToDashboard}

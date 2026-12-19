@@ -14,6 +14,8 @@ export interface Assignment {
   status: 'pending' | 'completed';
   score?: number;
   created_at: string;
+  /** The report of the attempt. Missing on assignments completed before reports were kept. */
+  questions_snapshot?: { questions?: unknown[] } | null;
 }
 
 interface PracticeAssignmentProps {
@@ -29,7 +31,7 @@ export const PracticeAssignment = ({
 
   const handleStart = (assignment: Assignment) => {
     if (assignment.status === 'completed') {
-      // Review mode or just dashboard? For now review same quiz
+      // An assignment has one attempt, so a completed one opens as its report.
       navigate(`/quiz?assignmentId=${assignment.id}&review=true`);
     } else {
       navigate(`/quiz?assignmentId=${assignment.id}`);
@@ -127,14 +129,18 @@ export const PracticeAssignment = ({
                       <p className="text-2xl font-black text-primary leading-none tabular-nums">{Math.round(assignment.score)}%</p>
                     </div>
                   )}
-                  <Button
-                    variant={assignment.status === 'completed' ? "outline" : "default"}
-                    size="sm"
-                    className="h-9 rounded-lg px-5 font-semibold shadow-sm"
-                    onClick={() => handleStart(assignment)}
-                  >
-                    {assignment.status === 'completed' ? "Retry" : "Start Task"}
-                  </Button>
+                  {assignment.status === 'completed' && !assignment.questions_snapshot?.questions?.length ? (
+                    <p className="text-xs text-muted-foreground">No report was kept for this one</p>
+                  ) : (
+                    <Button
+                      variant={assignment.status === 'completed' ? "outline" : "default"}
+                      size="sm"
+                      className="h-9 rounded-lg px-5 font-semibold shadow-sm"
+                      onClick={() => handleStart(assignment)}
+                    >
+                      {assignment.status === 'completed' ? "Review" : "Start Task"}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

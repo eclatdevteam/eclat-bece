@@ -16,6 +16,7 @@ import {
   submitQuizAnswer,
   completeQuizSession,
   isDailyChallengeError,
+  saveAssignmentReport,
 } from "../quizSession";
 
 const rpcMock = supabase.rpc as unknown as ReturnType<typeof vi.fn>;
@@ -127,7 +128,13 @@ describe("quizSession service", () => {
 
   it("submitQuizAnswer clamps negative durations to 0 and rounds float ms", async () => {
     rpcMock.mockResolvedValue({
-      data: { is_correct: true, correct_index: 2, explanation: "Correct!" },
+      data: {
+        is_correct: true,
+        correct_index: 2,
+        explanation: "Correct!",
+        selected_index: 2,
+        replayed: false,
+      },
       error: null,
     });
 
@@ -139,6 +146,30 @@ describe("quizSession service", () => {
       p_time_spent_ms: 0,
     });
     expect(result.is_correct).toBe(true);
+  });
+
+  it("submitQuizAnswer passes on the answer the server kept, and whether the submit was a repeat", async () => {
+    rpcMock.mockResolvedValue({
+      data: { is_correct: false, correct_index: 2, explanation: "2 x 3.", selected_index: 0, replayed: true },
+      error: null,
+    });
+
+    const result = await submitQuizAnswer("sess-1", "q-1", 2, 1200);
+    expect(result).toMatchObject({ is_correct: false, correct_index: 2, selected_index: 0, replayed: true });
+  });
+
+  it("saveAssignmentReport sends the report through the function and raises when it is refused", async () => {
+    const snapshot = { questions: [{ id: "q-1", question: "2 + 2?" }], score: 100 };
+
+    rpcMock.mockResolvedValueOnce({ data: null, error: null });
+    await expect(saveAssignmentReport("asg-1", snapshot)).resolves.toBeUndefined();
+    expect(rpcMock).toHaveBeenCalledWith("save_assignment_snapshot", {
+      p_assignment_id: "asg-1",
+      p_snapshot: snapshot,
+    });
+
+    rpcMock.mockResolvedValueOnce({ data: null, error: new Error("Not permitted") });
+    await expect(saveAssignmentReport("asg-1", snapshot)).rejects.toThrow("Not permitted");
   });
 
   it("completeQuizSession surfaces Edge Function errors and detects daily challenge error marker", async () => {

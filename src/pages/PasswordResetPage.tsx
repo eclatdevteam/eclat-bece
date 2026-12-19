@@ -165,11 +165,10 @@ export default function PasswordResetPage() {
 
       const validated = resetEmailSchema.parse({ email });
 
-      // Dispatch via Origin-Aware send-password-reset Edge Function with Resend
+      // The host of the link in the e-mail is chosen server-side, from the request origin
       const { data, error } = await supabase.functions.invoke("send-password-reset", {
         body: {
           email: validated.email,
-          siteUrl: window.location.origin,
           role: role,
         },
       });

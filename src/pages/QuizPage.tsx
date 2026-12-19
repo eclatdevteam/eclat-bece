@@ -165,6 +165,7 @@ export default function QuizPage() {
     unlockedBadges,
     dailyChallengeLocked,
     dailyChallengeCountdown,
+    timeTaken,
     clearSessionCache,
     saveQuizResults,
     handleRetrySameQuestions,
@@ -256,10 +257,12 @@ export default function QuizPage() {
         totalQuestions={questions.length}
         answers={answers}
         assignmentDuration={assignmentDuration}
+        timeTaken={timeTaken}
         duelOutcome={duelOutcome}
         gamificationOutcome={gamificationOutcome}
         isDailyChallenge={isDailyChallenge}
         isDuel={isDuel}
+        isAssignment={Boolean(assignmentId)}
         dailyChallengeCountdown={dailyChallengeCountdown}
         onInspectQuestion={(index) => {
           setSnapshotInitialIndex(index);

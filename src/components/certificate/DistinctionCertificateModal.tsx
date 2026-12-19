@@ -3,13 +3,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Printer, Copy, Check, Award, ShieldCheck, Sparkles, ExternalLink } from "lucide-react";
-import { StudentCertificate } from "@/services/gamification/certificateService";
+import { CertificateView } from "@/services/gamification/certificateService";
 import { toast } from "sonner";
 
 interface DistinctionCertificateModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  certificate: StudentCertificate | null;
+  certificate: CertificateView | null;
 }
 
 export function DistinctionCertificateModal({
@@ -22,10 +22,10 @@ export function DistinctionCertificateModal({
 
   if (!certificate) return null;
 
-  const studentName = certificate.metadata?.student_name || "Scholar";
-  const schoolName = certificate.metadata?.school_name || "Éclat Academy";
-  const academicYear = certificate.metadata?.academic_year || "2026 Academic Year";
-  const honorsRank = certificate.metadata?.honors_rank;
+  const studentName = certificate.student_name || "Scholar";
+  const schoolName = certificate.school_name || "Éclat Academy";
+  const academicYear = certificate.academic_year || "2026 Academic Year";
+  const honorsRank = certificate.honors_rank;
   const formattedDate = new Date(certificate.issued_at).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",

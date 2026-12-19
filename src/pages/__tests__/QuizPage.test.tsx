@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import QuizPage from "../../pages/QuizPage";
 
 // Mock the auth hook: the quiz page requires a signed-in student. The user
@@ -64,10 +64,13 @@ vi.mock("@/services/quizSession", () => ({
       ],
     },
   ]),
+  saveAssignmentReport: vi.fn().mockResolvedValue(undefined),
   submitQuizAnswer: vi.fn().mockResolvedValue({
     is_correct: true,
     correct_index: 1,
     explanation: "It is basic algebra.",
+    selected_index: 1,
+    replayed: false,
   }),
   completeQuizSession: vi.fn().mockResolvedValue({
     questionAnswerKey: [
@@ -135,7 +138,7 @@ vi.mock("@/integrations/supabase/client", () => {
 
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { submitQuizAnswer, getPracticeBank, completeQuizSession } from "@/services/quizSession";
+import { submitQuizAnswer, getPracticeBank, completeQuizSession, startQuizSession } from "@/services/quizSession";
 
 // --- test fixture -----------------------------------------------------------
 
@@ -148,6 +151,131 @@ const setList = (table: string, list: unknown) =>
   mockModule.__setTableData(table, { list });
 
 // --------------------------------------------------------------------------
+
+describe("QuizPage (an assignment has one attempt)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSingle("students", { class_year: "year_9" });
+  });
+
+  it("opens a completed assignment as its report and starts no session", async () => {
+    setSingle("practice_assignments", {
+      subject: "Mathematics",
+      topics: ["Algebra"],
+      num_questions: 1,
+      duration: 20,
+      status: "completed",
+      questions_snapshot: {
+        questions: [
+          {
+            id: "q-1",
+            question: "The question as the report keeps it",
+            options: [{ text: "4" }, { text: "5" }, { text: "6" }],
+            correctAnswer: 1,
+            userResponse: 1,
+            isCorrect: true,
+            explanation: "It is basic algebra.",
+            question_number: 1,
+          },
+        ],
+        answers: [true],
+        userResponses: [1],
+      },
+      student: { class_year: "year_9" },
+    });
+
+    // Opened without review=true, as an old link would.
+    render(
+      <MemoryRouter initialEntries={["/quiz?assignmentId=a-1"]}>
+        <QuizPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Quiz Complete/)).toBeInTheDocument();
+    expect(screen.getByText("1/1")).toBeInTheDocument();
+    expect(startQuizSession).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument();
+
+    // The report's question can still be inspected.
+    const user = userEvent.setup();
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: /snapshot/i }));
+    });
+    expect(await screen.findByText("The question as the report keeps it", { exact: false })).toBeInTheDocument();
+  });
+
+  it("sends the student back when a completed assignment has no report, and starts no session", async () => {
+    setSingle("practice_assignments", {
+      subject: "Mathematics",
+      topics: ["Algebra"],
+      num_questions: 1,
+      duration: 20,
+      status: "completed",
+      questions_snapshot: null,
+      student: { class_year: "year_9" },
+    });
+
+    render(
+      // With a route for the page it sends the student to, as the app has.
+      <MemoryRouter initialEntries={["/quiz?assignmentId=a-1&review=true"]}>
+        <Routes>
+          <Route path="/quiz" element={<QuizPage />} />
+          <Route path="*" element={<div>Elsewhere</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(toast.info).toHaveBeenCalledWith("This assignment has no report to review.");
+    });
+    expect(await screen.findByText("Elsewhere")).toBeInTheDocument();
+    expect(startQuizSession).not.toHaveBeenCalled();
+  });
+
+  it("offers no second attempt once an assignment is finished", async () => {
+    // What the completion function answers once it has scored the session.
+    vi.mocked(completeQuizSession).mockResolvedValueOnce({
+      questionAnswerKey: [{ question_id: "q-1", is_correct: true, correct_index: 1 }],
+      unlockedBadges: [],
+      pointResult: { totalEP: 0, accuracyPercentage: 100, breakdown: [] },
+      levelOutcome: { level: 1, title: "Novice", lifetimeEP: 0, nextLevelMinEP: 100, progressPercent: 0 },
+    } as never);
+    setSingle("practice_assignments", {
+      subject: "Mathematics",
+      topics: ["Algebra"],
+      num_questions: 1,
+      duration: 20,
+      status: "pending",
+      questions_snapshot: null,
+      student: { class_year: "year_9" },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/quiz?assignmentId=a-1"]}>
+        <QuizPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("What is 2 + 3?", { exact: false })).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "5" }));
+    });
+    const submit = await screen.findByRole("button", { name: /submit|check|answer/i });
+    await act(async () => {
+      await user.click(submit);
+    });
+    const finish = await screen.findByRole("button", { name: /finish|view results|complete/i });
+    await act(async () => {
+      await user.click(finish);
+    });
+
+    expect(await screen.findByText(/An assignment has one attempt/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /new questions/i })).not.toBeInTheDocument();
+  });
+});
 
 describe("QuizPage (quiz answer submission smoke)", () => {
   beforeEach(() => {

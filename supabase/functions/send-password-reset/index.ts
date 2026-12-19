@@ -1,20 +1,63 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.76.1'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 
-import { corsHeaders, preflight } from "../_shared/cors.ts"
+import { allowedOrigins, corsHeaders, preflight } from "../_shared/cors.ts"
 import { escapeHtml } from "../_shared/email.ts"
+import { DEFAULT_APP_URL, KNOWN_APP_ORIGINS, resolveAppUrl } from "../_shared/appUrl.ts"
+import {
+  PASSWORD_RESET_LIMITS,
+  clientIp,
+  isPasswordResetThrottled,
+  parseResetRole,
+  sha256Hex,
+  windowStart
+} from "../_shared/passwordReset.ts"
 
 // Per-request CORS headers (set at the top of the handler below).
 let cors: Record<string, string> = {}
 
+// The request does not carry the link host. The handler chooses it (finding H1).
 interface PasswordResetRequest {
   email: string
-  siteUrl?: string
-  role?: 'admin' | 'student' | 'parent' | 'school' | 'general'
+  role?: unknown
+}
+
+// One answer for every request with a well-formed address: the link was sent, it
+// was skipped because of the limit, or there is no such account. The response
+// must not say which.
+const ACCEPTED_MESSAGE = 'If an account exists with this email, a reset link has been dispatched.'
+
+type AdminClient = SupabaseClient
+
+/** Requests logged for `value` in `column` since `since`; null when the log could not be read. */
+async function countRecentRequests(
+  supabaseAdmin: AdminClient,
+  column: 'email_hash' | 'request_ip',
+  value: string,
+  since: string
+): Promise<number | null> {
+  const { count, error } = await supabaseAdmin
+    .from('password_reset_request_log')
+    .select('id', { count: 'exact', head: true })
+    .eq(column, value)
+    .gte('created_at', since)
+  if (error) {
+    console.error(`Failed to read password_reset_request_log by ${column}:`, error.message)
+    return null
+  }
+  return count ?? 0
+}
+
+function accepted(): Response {
+  return new Response(
+    JSON.stringify({ success: true, message: ACCEPTED_MESSAGE }),
+    { status: 200, headers: { 'Content-Type': 'application/json', ...cors } }
+  )
 }
 
 serve(async (req) => {
@@ -36,7 +79,7 @@ serve(async (req) => {
       }
     )
 
-    const { email, siteUrl: payloadSiteUrl, role = 'general' } = await req.json() as PasswordResetRequest
+    const { email, role: requestedRole } = await req.json() as PasswordResetRequest
 
     if (!email || !email.includes('@')) {
       return new Response(
@@ -46,15 +89,39 @@ serve(async (req) => {
     }
 
     const cleanEmail = email.trim().toLowerCase()
-    const headerOrigin = req.headers.get('origin')
-    const siteUrl = (payloadSiteUrl || headerOrigin || Deno.env.get('PUBLIC_SITE_URL') || 'https://eclatapp.xyz').replace(/\/+$/, '')
 
+    // The host of the link is chosen here and nowhere else: not from the body, and
+    // from the Origin header only when it is one of our own. Staging and production
+    // share this backend, so the Origin is what tells them apart.
+    const siteUrl = resolveAppUrl(
+      req.headers.get('origin'),
+      [...KNOWN_APP_ORIGINS, ...allowedOrigins()],
+      Deno.env.get('PUBLIC_SITE_URL') || DEFAULT_APP_URL
+    )
+
+    // The role is written into the link inside the e-mail, so it has to be one of ours
+    const role = parseResetRole(requestedRole)
     const isAdmin = role === 'admin'
     const targetRedirectBase = isAdmin
       ? `${siteUrl}/admin/reset-password`
       : `${siteUrl}/password-reset`
 
     const roleParam = role && role !== 'general' ? `&role=${role}` : ''
+
+    // Over the limit: no link is generated and nothing is sent. The answer is the
+    // same as for a sent link.
+    const requestIp = clientIp((name) => req.headers.get(name))
+    const emailHash = await sha256Hex(cleanEmail)
+    const [emailRequests, ipRequests] = await Promise.all([
+      countRecentRequests(supabaseAdmin, 'email_hash', emailHash, windowStart(PASSWORD_RESET_LIMITS.perEmailWindowMs)),
+      requestIp
+        ? countRecentRequests(supabaseAdmin, 'request_ip', requestIp, windowStart(PASSWORD_RESET_LIMITS.perIpWindowMs))
+        : Promise.resolve(null)
+    ])
+    if (isPasswordResetThrottled(emailRequests, ipRequests)) {
+      console.warn('Password reset request skipped: over the limit')
+      return accepted()
+    }
 
     // Generate recovery link using Supabase Admin API
     const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
@@ -67,14 +134,8 @@ serve(async (req) => {
 
     if (linkError) {
       console.warn('generateLink warning:', linkError.message)
-      // Return generic success to avoid email enumeration
-      return new Response(
-        JSON.stringify({ 
-          success: true, 
-          message: 'If an account exists with this email, a reset link has been dispatched.' 
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json', ...cors } }
-      )
+      // No such account, or Auth would not issue a link. Same answer as a sent one
+      return accepted()
     }
 
     const hashedToken = linkData?.properties?.hashed_token
@@ -135,7 +196,7 @@ serve(async (req) => {
       </p>
       
       <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-        We received a request to reset the password associated with your account (<strong>${cleanEmail}</strong>).
+        We received a request to reset the password associated with your account (<strong>${escapeHtml(cleanEmail)}</strong>).
       </p>
 
       <!-- CTA Button -->
@@ -210,6 +271,18 @@ serve(async (req) => {
       throw new Error(resendResult.message || 'Failed to dispatch email through Resend')
     }
 
+    // Sent. Count it against the limits, and prune rows more than a day old
+    const { error: logErr } = await supabaseAdmin
+      .from('password_reset_request_log')
+      .insert({ email_hash: emailHash, request_ip: requestIp })
+    if (logErr) {
+      console.warn('Failed to record password_reset_request_log entry:', logErr.message)
+    }
+    await supabaseAdmin
+      .from('password_reset_request_log')
+      .delete()
+      .lt('created_at', windowStart(PASSWORD_RESET_LIMITS.retentionMs))
+
     // Audit log for admin password reset requests
     if (isAdmin && adminId) {
       try {
@@ -229,14 +302,7 @@ serve(async (req) => {
       }
     }
 
-    return new Response(
-      JSON.stringify({ 
-        success: true, 
-        message: 'Password reset link sent successfully',
-        emailSent: true 
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json', ...cors } }
-    )
+    return accepted()
   } catch (error: any) {
     console.error('Error in send-password-reset function:', error)
     return new Response(

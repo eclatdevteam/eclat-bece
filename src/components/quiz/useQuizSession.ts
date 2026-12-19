@@ -2,13 +2,13 @@ import { useState, useEffect, useCallback } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database } from "@/integrations/supabase/types";
 import {
   startQuizSession,
   completeQuizSession,
   abandonQuizSessionServer,
   isDailyChallengeError,
   getPracticeBank,
+  saveAssignmentReport,
   type SanitizedQuizQuestion,
   type PracticeBankQuestion,
 } from "@/services/quizSession";
@@ -78,6 +78,10 @@ export function useQuizSession({
 
   const [dailyChallengeLocked, setDailyChallengeLocked] = useState(false);
   const [dailyChallengeCountdown, setDailyChallengeCountdown] = useState<string>("");
+
+  // How long the child took on this assignment, counted by the database when the
+  // work was handed in. Null for no assignment, or when none was recorded.
+  const [timeTaken, setTimeTaken] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isDailyChallenge) return;
@@ -194,7 +198,7 @@ export function useQuizSession({
           const { data: assignment, error: assignError } = await supabase
             .from("practice_assignments")
             .select(
-              "subject, topics, num_questions, duration, questions_snapshot, status, student:students(class_year)"
+              "subject, topics, num_questions, duration, questions_snapshot, status, minutes_taken, student:students(class_year)"
             )
             .eq("id", assignmentId)
             .single();
@@ -205,10 +209,29 @@ export function useQuizSession({
             return;
           }
 
+          // Set for a report opened again; a first attempt fills it in when it is handed in.
+          setTimeTaken(assignment.minutes_taken ?? null);
+
           if (assignment.duration) {
             setAssignmentDuration(assignment.duration);
             if (!isReviewMode) {
               setTimeLeft(assignment.duration * 60);
+            }
+          }
+
+          // An assignment has one attempt; the database refuses a second. So a
+          // completed assignment opens as its report, however it was opened.
+          if (assignment.status === "completed") {
+            if (!isReviewMode) {
+              navigate(`/quiz?assignmentId=${assignmentId}&review=true`, { replace: true });
+              return;
+            }
+            if (!assignment.questions_snapshot) {
+              // Completed before reports were kept.
+              setLoading(false);
+              toast.info("This assignment has no report to review.");
+              navigate("/dashboard/student/assignments");
+              return;
             }
           }
 
@@ -551,7 +574,10 @@ export function useQuizSession({
           }
         }
 
-        if (assignmentId) {
+        // The report of the assignment. The database replaces every result in it,
+        // right or wrong, the answer given, the score, the completion time, with
+        // what it graded, and keeps only the text to show from here.
+        if (assignmentId && sessionCompleted) {
           const questionsSnapshot = {
             questions: questions.map((q, idx) => ({
               id: q.id,
@@ -575,13 +601,22 @@ export function useQuizSession({
             completedAt: new Date().toISOString(),
           };
 
-          await supabase
+          try {
+            await saveAssignmentReport(assignmentId, questionsSnapshot);
+          } catch (reportError) {
+            console.error("Could not store the assignment report:", reportError);
+            toast.error(
+              "Your score was saved, but the report of this assignment could not be stored."
+            );
+          }
+
+          // The database counted how long the child took when it graded the work.
+          const { data: timed } = await supabase
             .from("practice_assignments")
-            .update({
-              questions_snapshot:
-                questionsSnapshot as unknown as Database["public"]["Tables"]["practice_assignments"]["Insert"]["questions_snapshot"],
-            })
-            .eq("id", assignmentId);
+            .select("minutes_taken")
+            .eq("id", assignmentId)
+            .maybeSingle();
+          setTimeTaken(timed?.minutes_taken ?? null);
         }
 
         clearSessionCache();
@@ -612,6 +647,10 @@ export function useQuizSession({
           ? "Arena duels cannot be retaken."
           : "Daily Challenge can only be completed once per day."
       );
+      return;
+    }
+    if (assignmentId) {
+      toast.error("An assignment has one attempt. Ask your parent to assign a new one.");
       return;
     }
     try {
@@ -657,6 +696,10 @@ export function useQuizSession({
       );
       return;
     }
+    if (assignmentId) {
+      toast.error("An assignment has one attempt. Ask your parent to assign a new one.");
+      return;
+    }
     if (quizSessionId && !quizComplete) {
       void abandonQuizSessionServer(quizSessionId);
     }
@@ -667,6 +710,7 @@ export function useQuizSession({
   }, [
     isDailyChallenge,
     isDuel,
+    assignmentId,
     quizSessionId,
     quizComplete,
     clearSessionCache,
@@ -692,6 +736,7 @@ export function useQuizSession({
     unlockedBadges,
     dailyChallengeLocked,
     dailyChallengeCountdown,
+    timeTaken,
     clearSessionCache,
     saveQuizResults,
     handleRetrySameQuestions,

@@ -718,6 +718,28 @@ export type Database = {
         }
         Relationships: []
       }
+      password_reset_request_log: {
+        Row: {
+          created_at: string
+          email_hash: string
+          id: string
+          request_ip: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email_hash: string
+          id?: string
+          request_ip?: string | null
+        }
+        Update: {
+          created_at?: string
+          email_hash?: string
+          id?: string
+          request_ip?: string | null
+        }
+        Relationships: []
+      }
       practice_assignments: {
         Row: {
           completed_at: string | null
@@ -725,6 +747,7 @@ export type Database = {
           created_by_teacher_id: string | null
           duration: number
           id: string
+          minutes_taken: number | null
           num_questions: number
           parent_id: string | null
           questions_snapshot: Json | null
@@ -742,6 +765,7 @@ export type Database = {
           created_by_teacher_id?: string | null
           duration: number
           id?: string
+          minutes_taken?: number | null
           num_questions: number
           parent_id?: string | null
           questions_snapshot?: Json | null
@@ -758,6 +782,7 @@ export type Database = {
           created_by_teacher_id?: string | null
           duration?: number
           id?: string
+          minutes_taken?: number | null
           num_questions?: number
           parent_id?: string | null
           questions_snapshot?: Json | null
@@ -2085,6 +2110,7 @@ export type Database = {
         Returns: Json
       }
       get_user_unique_id: { Args: { _user_id: string }; Returns: string }
+      has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -2106,6 +2132,16 @@ export type Database = {
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      issue_certificate: {
+        Args: {
+          p_certificate_type: string
+          p_description: string
+          p_metadata?: Json
+          p_student_id: string
+          p_title: string
+        }
+        Returns: string
+      }
       link_student_to_school: {
         Args: { p_student_code: string }
         Returns: {
@@ -2191,6 +2227,10 @@ export type Database = {
         Args: { p_accept: boolean; p_challenge_id: string }
         Returns: Json
       }
+      save_assignment_snapshot: {
+        Args: { p_assignment_id: string; p_snapshot: Json }
+        Returns: undefined
+      }
       search_duel_opponents: {
         Args: { p_limit?: number; p_query?: string }
         Returns: {
@@ -2256,6 +2296,7 @@ export type Database = {
         Args: { p_student_id: string }
         Returns: undefined
       }
+      verify_certificate: { Args: { p_code: string }; Returns: Json }
     }
     Enums: {
       app_role: "student" | "parent" | "school" | "admin" | "teacher"
