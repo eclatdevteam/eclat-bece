@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
+import { supabase } from "@/integrations/supabase/client";
 import { getEmojiAvatar, fetchLeaderboardData, formatPublicStudentName } from "../leaderboard";
 
-// Mock supabase
+// Mock supabase. The names are as the database sends them since 2026-12-19: shortened
+// in get_public_leaderboard, for every caller. The client shows what it is given.
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: vi.fn().mockReturnValue({
@@ -16,7 +18,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             weekly: [
               {
                 student_id: "s-1",
-                name: "Ada Lovelace",
+                name: "Ada L.",
                 school: "Grace College",
                 school_id: "sc-1",
                 level: 5,
@@ -27,7 +29,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             monthly: [
               {
                 student_id: "s-1",
-                name: "Ada Lovelace",
+                name: "Ada L.",
                 school: "Grace College",
                 school_id: "sc-1",
                 level: 5,
@@ -38,7 +40,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             all_time: [
               {
                 student_id: "s-1",
-                name: "Ada Lovelace",
+                name: "Ada L.",
                 school: "Grace College",
                 school_id: "sc-1",
                 level: 5,
@@ -49,7 +51,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             math: [
               {
                 student_id: "s-1",
-                name: "Ada Lovelace",
+                name: "Ada L.",
                 school: "Grace College",
                 school_id: "sc-1",
                 level: 5,
@@ -60,7 +62,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             english: [
               {
                 student_id: "s-2",
-                name: "Chinua Achebe",
+                name: "Chinua A.",
                 school: "Ogidi High",
                 school_id: "sc-2",
                 level: 4,
@@ -103,7 +105,7 @@ describe("Leaderboard Utilities", () => {
     expect(data.weeklyLeaders[0]).toMatchObject({
       rank: 1,
       studentId: "s-1",
-      name: "Ada Lovelace",
+      name: "Ada L.",
       points: 350,
       level: 5,
       leagueTier: 2,
@@ -116,5 +118,41 @@ describe("Leaderboard Utilities", () => {
 
     expect(data.currentUserRanks).toBeDefined();
     expect(data.currentUserPoints).toBeDefined();
+  });
+
+  it("reads an answer meant for a visitor: no id and no photo link, as the database sends them", async () => {
+    vi.mocked(supabase.rpc).mockResolvedValueOnce({
+      data: {
+        weekly: [
+          {
+            student_id: null,
+            name: "Ada L.",
+            school: "Grace College",
+            school_id: "sc-1",
+            level: 5,
+            league_tier: 2,
+            points: 350,
+            avatar_url: null,
+          },
+        ],
+      },
+      error: null,
+    } as never);
+
+    const data = await fetchLeaderboardData();
+
+    expect(data.weeklyLeaders).toHaveLength(1);
+    expect(data.weeklyLeaders[0]).toMatchObject({
+      rank: 1,
+      name: "Ada L.",
+      school: "Grace College",
+      points: 350,
+      studentId: null,
+      avatarUrl: null,
+      isCurrentUser: false,
+    });
+    expect(typeof data.weeklyLeaders[0].avatar).toBe("string");
+    expect(data.monthlyLeaders).toHaveLength(0);
+    expect(data.currentUserRanks.weekly).toBe(0);
   });
 });
