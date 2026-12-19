@@ -15,6 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { Loader2, Upload, User } from "lucide-react";
 import { z } from "zod";
+import { AVATAR_ACCEPT, avatarRejection } from "@/utils/avatarUpload";
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(1, "Display name is required").max(100, "Display name must be less than 100 characters"),
@@ -66,16 +67,11 @@ export function StudentProfileSettings({ open, onOpenChange }: StudentProfileSet
     if (!user || !event.target.files || event.target.files.length === 0) return;
 
     const file = event.target.files[0];
-    
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("File size must be less than 5MB");
-      return;
-    }
 
-    // Validate file type
-    if (!file.type.startsWith("image/")) {
-      toast.error("File must be an image");
+    // The limits of the avatars bucket, checked before anything is sent
+    const rejection = avatarRejection(file);
+    if (rejection) {
+      toast.error(rejection);
       return;
     }
 
@@ -236,7 +232,7 @@ export function StudentProfileSettings({ open, onOpenChange }: StudentProfileSet
               <input
                 id="avatar-upload"
                 type="file"
-                accept="image/*"
+                accept={AVATAR_ACCEPT}
                 className="hidden"
                 onChange={handleAvatarUpload}
               />

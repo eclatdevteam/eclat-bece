@@ -79,6 +79,10 @@ export function useQuizSession({
   const [dailyChallengeLocked, setDailyChallengeLocked] = useState(false);
   const [dailyChallengeCountdown, setDailyChallengeCountdown] = useState<string>("");
 
+  // How long the child took on this assignment, counted by the database when the
+  // work was handed in. Null for no assignment, or when none was recorded.
+  const [timeTaken, setTimeTaken] = useState<number | null>(null);
+
   useEffect(() => {
     if (!isDailyChallenge) return;
     const updateCountdown = () => {
@@ -194,7 +198,7 @@ export function useQuizSession({
           const { data: assignment, error: assignError } = await supabase
             .from("practice_assignments")
             .select(
-              "subject, topics, num_questions, duration, questions_snapshot, status, student:students(class_year)"
+              "subject, topics, num_questions, duration, questions_snapshot, status, minutes_taken, student:students(class_year)"
             )
             .eq("id", assignmentId)
             .single();
@@ -204,6 +208,9 @@ export function useQuizSession({
             navigate("/dashboard/student");
             return;
           }
+
+          // Set for a report opened again; a first attempt fills it in when it is handed in.
+          setTimeTaken(assignment.minutes_taken ?? null);
 
           if (assignment.duration) {
             setAssignmentDuration(assignment.duration);
@@ -602,6 +609,14 @@ export function useQuizSession({
               "Your score was saved, but the report of this assignment could not be stored."
             );
           }
+
+          // The database counted how long the child took when it graded the work.
+          const { data: timed } = await supabase
+            .from("practice_assignments")
+            .select("minutes_taken")
+            .eq("id", assignmentId)
+            .maybeSingle();
+          setTimeTaken(timed?.minutes_taken ?? null);
         }
 
         clearSessionCache();
@@ -721,6 +736,7 @@ export function useQuizSession({
     unlockedBadges,
     dailyChallengeLocked,
     dailyChallengeCountdown,
+    timeTaken,
     clearSessionCache,
     saveQuizResults,
     handleRetrySameQuestions,

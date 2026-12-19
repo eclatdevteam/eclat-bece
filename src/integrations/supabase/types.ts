@@ -747,6 +747,7 @@ export type Database = {
           created_by_teacher_id: string | null
           duration: number
           id: string
+          minutes_taken: number | null
           num_questions: number
           parent_id: string | null
           questions_snapshot: Json | null
@@ -764,6 +765,7 @@ export type Database = {
           created_by_teacher_id?: string | null
           duration: number
           id?: string
+          minutes_taken?: number | null
           num_questions: number
           parent_id?: string | null
           questions_snapshot?: Json | null
@@ -780,6 +782,7 @@ export type Database = {
           created_by_teacher_id?: string | null
           duration?: number
           id?: string
+          minutes_taken?: number | null
           num_questions?: number
           parent_id?: string | null
           questions_snapshot?: Json | null

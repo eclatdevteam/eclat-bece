@@ -43,6 +43,7 @@ import { formatDistanceToNow, format } from "date-fns";
 import { AssignPracticeDialog } from "@/components/AssignPracticeDialog";
 import { QuestionSnapshotDialog } from "@/components/quiz/QuestionSnapshotDialog";
 import { LinkedChild } from "@/types/parent";
+import { describeTimeTaken } from "@/utils/timeTaken";
 
 interface AssignmentRecord {
   id: string;
@@ -55,6 +56,8 @@ interface AssignmentRecord {
   duration: number;
   status: "pending" | "completed";
   score?: number | null;
+  /** Whole minutes from the start of the attempt to the moment the work was handed in. */
+  minutes_taken?: number | null;
   created_at: string;
   completed_at?: string | null;
   student_name?: string;
@@ -773,6 +776,23 @@ export default function ParentAssignmentsPage() {
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Duration</span>
                   <span className="font-medium text-foreground">{detailsAssignment.duration} Minutes</span>
                 </div>
+                {detailsAssignment.status === "completed" &&
+                  (() => {
+                    // Counted by the database when the child handed the work in. The limit
+                    // is not enforced, so this can run past the duration.
+                    const taken = describeTimeTaken(detailsAssignment.minutes_taken, detailsAssignment.duration);
+                    return taken ? (
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Time Taken</span>
+                        <span
+                          data-testid="time-taken"
+                          className={`text-right font-medium ${taken.over ? "text-amber-500" : "text-foreground"}`}
+                        >
+                          {taken.text}
+                        </span>
+                      </div>
+                    ) : null;
+                  })()}
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Assigned Date</span>
                   <span className="font-medium text-muted-foreground text-xs">

@@ -16,7 +16,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | --- | --- |
 | Supabase projects | **One**: `mihobsoagioiknerlgae`, shared by staging (`www.eclatapp.xyz`) and production (`eclatapp.com.ng`). There is no second database to rehearse on. |
 | Scale | 22 students, 16 parents, 4 schools, 5 admins, 68,083 questions. Small, but it is real user data. |
-| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 82 of 96: S0's file is the 14th that is applied and not recorded (§10.5); S1, S2 and the three files of that day (3.5, the parents' read rule, S3) are recorded. Each of the three was applied through the Supabase MCP, and its history row was corrected to the file's version and name. |
+| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 82 of 96: S0's file is the 14th that is applied and not recorded (§10.5); S1, S2 and the three files of that day (3.5, the parents' read rule, S3) are recorded. Each of the three was applied through the Supabase MCP, and its history row was corrected to the file's version and name. On 2026-12-13 it has 84 of 98: S4's two files are recorded too, by another route: the MCP's apply tool timed out three times without reaching the database, so each file was applied through the linked command line's connection by one block that carries the file as hex, checks its md5, applies it and writes its history row in the same transaction (§8, step 7). |
 | **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. One more was found on 2026-12-13: on `quiz_results` the parent's read rule has the same name on live and in the files, but an older expression (N10). The same name does not mean the same rule, so S5 must compare expressions. Found the same day: the school's read rule on `quiz_results` has the same wrong comparison (N14), and `generate_invitation_token` has failed on live since its search path was pinned (4.0), while the file reads as sound. |
 | Why that matters here | **Write every migration against the live database, not against the files.** When a policy has drifted, address both names (see 0.2). |
 | Exploits | None were run. Every finding of the audit comes from reading policy text, privileges and function bodies. M12 and M13 were shown in a rehearsal on live that rolled back (3.5), and so was every defect of S3 (4.0). |
@@ -40,7 +40,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | H2 | High | `submit_quiz_answer` returns the correct answer and overwrites an earlier answer | S2 |
 | H3 | High | `update_student_cohort_points` callable by any signed-in user, any amount for themselves | S0 |
 | H4 | High | Duel rows editable by participants, any column | S2 |
-| H5 | High | `question-images` bucket writable by every signed-in user | S4 |
+| H5 | High | `question-images` bucket writable by every signed-in user | S4 (applied 2026-12-13) |
 | M2 | Med | Students can rewrite their assignment's score and the report their parents see | S2 |
 | M3 | Med | `student_streaks` writable by students | S2 |
 | N3 | Med | Weekly league reset and points reconcile callable by any signed-in user | S0 |
@@ -48,24 +48,26 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | M9 | Med | `finalize_admin_creation` has no caller and no authorisation | S3 |
 | M8 | Med | Admin permission flags are not enforced outside `subjects` | S3 |
 | N6 | Med | Certificates are self-issued and world-readable | S3 |
-| M4 | Med | Leaderboard readable anonymously | S4 |
-| N5 | Low | `avatars` bucket: no size or file-type limit | S4 |
-| N4 | Low | Trigger and helper functions callable through the API | S4 |
+| M4 | Med | Leaderboard readable anonymously | §10.1 (it is on the public home page; a client change must come first) |
+| N5 | Low | `avatars` bucket: no size or file-type limit | S4 (applied 2026-12-13) |
+| N4 | Low | Trigger and helper functions callable through the API | S4 (applied 2026-12-13) |
 | N7 | Med | Live schema cannot be reproduced from the migration files | S5 |
 | M10 | Low | `exceljs`: 8 advisories (2 high), 966 kB chunk | S6 |
 | M11 | Med | Password-reset e-mail: the `role` field of the request was spliced into the link inside the mail, so any caller could add markup to a genuine reset e-mail. Found while building S1 | S1 |
 | M1 | Med | Any user can self-grant the `school` role | §10 (decision) |
 | M5 | Med | Premium self-granted with no payment | §10 (decision) |
 | N8 | Info | Platform lint: leaked-password protection off, `pg_trgm` in `public`, performance warnings | S4, S6 |
-| N9 | Med | Per-IP limit of `send-verification-email` can be bypassed: it trusts `x-forwarded-for`, which this platform passes through as the caller sent it. Found while building S1 | S4 |
+| N9 | Med | Per-IP limit of `send-verification-email` can be bypassed: it trusts `x-forwarded-for`, which this platform passes through as the caller sent it. Found while building S1 | S4 (deployed 2026-12-19, version 84) |
 | M12 | Med | An assignment can be attempted again after it is completed, and by another student who has its id. The score, the completion time and the report are replaced. Found on 2026-12-13 while checking S2 | 3.5 (applied 2026-12-13) |
-| M13 | Med | What an assignment contains is the client's choice: which questions, how many, and the time limit. Found with M12 | 3.5 (the database picks the questions since 2026-12-13); the time limit is §10 |
+| M13 | Med | What an assignment contains is the client's choice: which questions, how many, and the time limit. Found with M12 | 3.5 (the database picks the questions since 2026-12-13); the time taken is recorded since `20261213084330` (2026-12-13), see 5.8 |
 | N10 | Med | Parents cannot read any of their children's quiz results: the live rule compares the child's `parent_id` with the parent's user id. It fails closed. Found on 2026-12-13 | `20261213070538` (applied 2026-12-13) |
 | N11 | Low | No read rule for parents on `student_streaks`. The report page falls back to the profile's streak. Found on 2026-12-13 | S5 |
 | N12 | Low | `send-password-reset`: how long it takes says whether a mail was sent. Found on 2026-12-13 | 2.5 (not built) |
 | N13 | Low | Any admin can write an audit entry under another admin's id, with any action text. Found on 2026-12-13 while checking S3 | S3 (applied 2026-12-13) |
 | N14 | Med | Schools cannot read their students' quiz results: the same wrong comparison as N10, in the rule next to it. Found on 2026-12-13 while building the fix for N10 | `20261213070538` (applied 2026-12-13) |
 | N15 | Low | `generate_invitation_token` fails on live: its search path was pinned to `public`, and `gen_random_bytes` lives in `extensions`. Inviting an admin stopped at the dialog's third step. Part of M6. Found on 2026-12-13 while building S3 | S3 (applied 2026-12-13) |
+| N16 | Low | A student can set their own assignment's status to `completed` through the table, with no quiz session: no score, no report, no time. Nothing in the client writes to that table after creating an assignment. Found on 2026-12-13 while rehearsing S4 | §10.14 (decision) |
+| N17 | Info | The platform's lints 0026 and 0027 list 40 tables as visible to a visitor and 42 to any signed-in user through the GraphQL endpoint, because those roles hold `SELECT` on them. Row-level security still hides the rows. Nothing in the client or in the Edge Functions uses GraphQL. Seen on 2026-12-13 after S4; not checked beyond the lint's own statement | §10.15 (decision) |
 
 ### 0.4 Sequencing
 
@@ -726,9 +728,47 @@ Today a student's browser inserts the certificate (`src/services/gamification/ce
 
 ## 5. Phase S4 — Exposure and bucket limits
 
-**Findings:** H5, N5, M4, N4, part of N8. **Branch:** `fix/audit-s4-exposure`. **Deploy order:** migration → client PR (if a revoked RPC is still referenced).
+**Findings:** H5, N5, M4, N4, N9, the second half of M13, part of N8. **Branch:** `fix/audit-s4-exposure`. **Deploy order:** migration → client PR (if a revoked RPC is still referenced).
 
-One migration, `<ts>_exposure_and_bucket_limits.sql`.
+**As built on 2026-12-13:** two migrations, `20261213081822_exposure_and_bucket_limits.sql` and `20261213084330_assignment_minutes_taken.sql` (5.8), both applied and recorded; the client change on the same branch; 5.7 built and tested offline on 2026-12-13 and deployed on 2026-12-19 as version 84; 5.3 not done (§10.1); 5.6 is still the owner's to switch on.
+
+### 5.0 As built on 2026-12-13
+
+| Part | State |
+| --- | --- |
+| 5.1 H5 question images | Applied. Only an admin with `canManageQuestions`, or a super admin, can add, change or delete. Reading is as it was. |
+| 5.2 N5 `avatars` | Applied. 2 MB; JPEG, PNG, WebP, GIF. |
+| 5.3 M4 leaderboard | **Not done.** The plan's premise was wrong; see 5.3 and §10.1. |
+| 5.4 League tables | Applied. A visitor is refused. |
+| 5.5 N4 functions | Applied, fifteen functions. Three of the plan's list stay open, each for a reason (5.5). |
+| 5.6 Leaked password protection | Not done. It is a switch in the dashboard; it was still off at 10:10 on 2026-12-13. |
+| 5.7 N9 caller's address | **Deployed on 2026-12-19 as version 84**, at the owner's go-ahead. The files on live equal the commit's byte for byte. |
+| 5.8 Minutes taken (M13) | Applied. The owner's decision of 2026-12-13. |
+
+**What the plan had wrong.** Each was found while building, and the built file follows live.
+
+- 5.3 says the leaderboard's only caller is signed in. It is not: the public home page shows it to visitors (`LeaderboardSection`, `src/pages/Index.tsx`), and so does `/leaderboard`. Revoking it would blank the home page until a client change is released.
+- 5.5 counts eleven trigger functions. There are twelve. `generate_invitation_token` must stay open to signed-in users: `AddAdminDialog` calls it, and S3 repaired it for that. `expire_stale_arena_challenges` is not on the plan's list and is closed: only a cron job calls it, as postgres.
+- 5.4 says "replace with the same policy `TO authenticated`". Done, and the result for a visitor is a refusal (42501), not an empty list: the admin rules on both tables are open to every role and call `is_admin`, which a visitor may not run. That is how every other table a visitor may not read already answers.
+- A `DELETE` rule on `storage.objects` cannot be run anywhere by hand: storage's own trigger refuses every direct delete. In the rehearsal the delete rule was checked by reading its expression from the catalog and evaluating it as each user.
+
+**Verified**
+
+- On live, in rehearsals that rolled back: 26 of 26 checks for the first file, 15 of 15 for the second, the second again after the first was applied.
+- After applying, from the catalog: `storage.objects` keeps its 8 rules, three under their new names with the `has_permission('canManageQuestions')` expression; `avatars` is at 2,097,152 bytes and four types, `question-images` is as it was; the two league reading rules are `TO authenticated` and their admin rules are untouched; the fifteen functions are closed to `anon` and to `authenticated` and open to `service_role`; the 22 triggers that use the twelve functions are enabled. Both history rows hold their file byte for byte (md5 `1d6215ce…` and `79e751f3…`), and the live body of `finalize_quiz_session` has the fingerprint of the file's (`2aa645a4…`).
+- Through the API with the owner's test accounts (`~/.cache/eclat-audit/s4-api-check.mjs`, all 15 checks): a visitor is refused both league tables and two closed functions (401, 42501) while `subjects` still answers (the control), and the leaderboard still answers; a signed-in child reads the league tables, cannot call a closed function (403), cannot add a question image ("new row violates row-level security policy"), can add a small image as an avatar, and is refused an avatar of 3 MB ("The object exceeded the maximum allowed size") and one that is not an image ("mime type text/plain is not supported"); the test file was removed again. The assignment the test child then completed for real shows 1 minute taken against 20.
+- The regression of the earlier phases (`s2-assignment-check.mjs`, all 35 checks) passes after both migrations, and so does S3's own check (`s3-api-check.mjs`: the invitation lookup, the certificates, the permission helper and the token generator).
+- Platform lints: 0028 lists 3 functions (`get_invitation_details`, `get_public_leaderboard`, `verify_certificate`; each is deliberate or parked), 0029 lists 43 (was 54).
+- Drift check (§9): 155 rules, 147 in `public` and 8 on `storage.objects`; the count per table is as it was after S3.
+- 5.7 offline (`~/.cache/eclat-audit/s4-function-harness/`): the new file passes 15 of 15; the file that was deployed then, version 83, fails the 4 that describe the finding.
+- 5.7 on live, on 2026-12-19 after the deploy, with no mail sent: version 84, and the gateway's JWT check still off; the three files read back from the project equal the commit's byte for byte; the function answers 401 to no token and to a bad token, so the new module loads and the handler runs; CORS is as before. In the edge log of a request that carried a forged `x-forwarded-for`, the header arrived exactly as sent, and `x-real-ip` and `cf-connecting-ip` were both present and equal, for that request and for the four others.
+- Client: type check, 228 tests in 34 files, build, lint (0 errors, 188 warnings, as before) and the text check pass. The first run on CI, on 2026-12-19, failed on one of the new tests: `QuizResultSummary.test.tsx` loaded the real Supabase client, which needs the project's address from `.env`, and CI has no `.env`. The test now replaces the client, as every other component test does, and all five gates pass without a `.env` file too.
+
+**Not verified**
+
+- No real admin uploaded a question image in a browser after the change. It was tried inside the rehearsal only.
+- 5.7 with a real request on live: every request that carries a valid sign-in mails a code, so the limit per address was not exercised on live. It was exercised offline, on the file that is now deployed.
+- The client is not released. Until both sites serve it, a child who picks an avatar over 2 MB or of another type gets the server's refusal rather than a message that says why, and nobody sees the time taken.
 
 ### 5.1 H5 — question images
 
@@ -742,6 +782,8 @@ CREATE POLICY "Admins can upload question images" ON storage.objects FOR INSERT 
 
 Keep "Authenticated users can view question images". `-- ROLLBACK:` recreate from the lines above. Depends on `has_permission` from phase S3.
 
+**As built:** as written. The three rules keep the expression they had and only add `has_permission`; the names are as above. The reading rule is untouched.
+
 ### 5.2 N5 — `avatars` bucket
 
 ```sql
@@ -753,6 +795,8 @@ WHERE id = 'avatars';
 
 The limit applies to new uploads only. `-- ROLLBACK: UPDATE storage.buckets SET file_size_limit = NULL, allowed_mime_types = NULL WHERE id = 'avatars';`
 
+**As built:** as written. The two places that upload an avatar (`StudentProfileSettings.tsx`, `ParentSettingsPage.tsx`) checked 5 MB and "any image" and said so on screen; they now check the same limits as the bucket before sending (`src/utils/avatarUpload.ts`), and their file picker offers the four types only. The server's own refusals, for a client that is not yet updated, are "The object exceeded the maximum allowed size" and "mime type … is not supported".
+
 ### 5.3 M4 — leaderboard
 
 The only caller is signed-in (`src/utils/leaderboard.ts:94`).
@@ -763,9 +807,13 @@ REVOKE EXECUTE ON FUNCTION public.get_public_leaderboard() FROM anon;
 
 Update `src/utils/__tests__/leaderboard.test.ts:13` if it assumes anonymous access. What signed-in users see is §10.1.
 
+**As built: not done.** The first sentence above is wrong. `LeaderboardSection` is rendered by the public home page (`src/pages/Index.tsx`) and `/leaderboard` serves visitors too, and both call `get_public_leaderboard` without a session. The test did not assume anonymous access and was left as it is. The revoke needs a client change first (§10.1).
+
 ### 5.4 Anonymous reads of league tables
 
 `league_cohorts` and `league_cohort_members` are readable by anyone. Replace both "Public/authenticated can view …" policies with the same policy `TO authenticated`.
+
+**As built:** done as written (22 and 25 rows were readable before). The client never reads these tables directly: it goes through `get_student_league_cohort`, which is closed to visitors already. A visitor who asks for them now gets a refusal, not an empty list (5.0).
 
 ### 5.5 N4 — functions callable through the API
 
@@ -775,6 +823,8 @@ Revoke `EXECUTE` from `anon` and `authenticated` on:
 - `lookup_school_by_code`, `expire_old_invitations`, `generate_invitation_token`.
 
 **For each one, grep first:** `grep -rn '<name>' src supabase/functions --include=*.ts --include=*.tsx | grep -v types.ts`. A trigger function needs no grant for its trigger to fire. Keep the grant where the client calls it: `count_duplicate_question_clusters`, `get_admin_subjects_with_counts` and `get_user_unique_id` may be used by the admin dedupe screens.
+
+**As built:** fifteen functions are closed: the twelve trigger functions, `lookup_school_by_code`, `expire_old_invitations` and `expire_stale_arena_challenges`. `generate_invitation_token` stays open to signed-in users, because `AddAdminDialog` calls it. `count_duplicate_question_clusters` and `get_admin_subjects_with_counts` are called by the client and were not touched; `get_user_unique_id` was not on the list. That a trigger still fires for a caller who may no longer run its function was checked in the rehearsal three ways: a student's attempt to unlink from their parent is still refused, `handle_updated_at` still refreshes a student's own profile, and a parent's new assignment still passes `enforce_practice_assignment_rules`. After the revokes the API was told to reload its function list (`NOTIFY pgrst, 'reload schema'`).
 
 ### 5.6 Manual, in the dashboard
 
@@ -797,7 +847,34 @@ So the limit of 10 mails per IP per hour in that function can be sidestepped by 
 1. Replace lines 92-97 with `clientIp((name) => req.headers.get(name))` from `_shared/passwordReset.ts`. Move it to its own file under `_shared/` if you prefer.
 2. Redeploy `send-verification-email`.
 
-**Verify:** in the edge logs for a request that sent a forged `x-forwarded-for`, `request.headers.x_real_ip` equals `request.headers.cf_connecting_ip`. The two were equal for every request seen during the test.
+**Verify:** in the edge logs for a request that sent a forged `x-forwarded-for`, `request.headers.x_real_ip` equals `request.headers.cf_connecting_ip`. The two were equal for every request seen during the test. Checked again on 2026-12-19, after the deploy: equal for all five requests, and the forged header arrived as sent.
+
+**As built on 2026-12-13:** step 1 is done, as written: the six lines are replaced by `clientIp((name) => req.headers.get(name))`, imported from `../_shared/passwordReset.ts`. The file type-checks under Deno. Offline, against stand-ins for Auth, the database API and the mail sender, the new file passes 15 of 15 checks and the file that is deployed (version 83) fails the 4 that are the finding: it looks the forged address up and logs it, it believes a forged header when that is the only one, and twelve users on one address are all served where the new file serves ten and refuses two. The per-user cooldown, the fallback sender and the address check are unchanged. **Step 2 was done on 2026-12-19**, at the owner's go-ahead: `npx supabase functions deploy send-verification-email --no-verify-jwt --use-api --yes`, run from the repository. The function is version 84. To undo it, deploy the previous file again (`git show f3a5c5f:supabase/functions/send-verification-email/index.ts`), or restore version 83 in the dashboard. A copy of version 83 as it was on live is kept in `~/.cache/eclat-audit/out/edge-fn-send-verification-email-v83/`. The command line tool can also read a deployed function back, `npx supabase functions download <name> --use-api --workdir <a scratch folder>`, which is how the files on live were compared with the repository.
+
+### 5.8 Minutes taken on an assignment (M13)
+
+The owner decided on 2026-12-13: option B of §10, item 10, record the time taken and refuse nothing. `20261213084330_assignment_minutes_taken.sql`:
+
+```sql
+ALTER TABLE public.practice_assignments
+  ADD COLUMN minutes_taken integer,
+  ADD CONSTRAINT practice_assignments_minutes_taken_check
+    CHECK (minutes_taken IS NULL OR minutes_taken >= 1);
+```
+
+and in `finalize_quiz_session`, step 5, the update that completes an assignment also sets:
+
+```sql
+minutes_taken = GREATEST(1, CEIL(EXTRACT(EPOCH FROM (now() - v_session.started_at)) / 60)::int)
+```
+
+The number is whole minutes from the start of the attempt (`quiz_sessions.started_at`, the database's own clock) to the moment the work was handed in, rounded up and never fewer than one. It is wall-clock time: a child who starts, closes the app and hands in the next day has that day counted. It is empty for an assignment that is not completed, that was completed before this file, or that was marked completed without a quiz session (N16). The function keeps its arguments, its answer and who may call it, so no Edge Function changes with it. The function was built from the live body by one exact replacement; the ROLLBACK block holds the previous definition and the two undo statements.
+
+**Client (same branch):** the result of an assignment shows "Took 18 min of 20 min allowed", or, in amber, "Took 26 min, 6 min over the 20 allowed" (`QuizResultSummary`, `src/utils/timeTaken.ts`); the parent's assignment details show the same sentence as "Time Taken" (`ParentAssignmentsPage`). Hours and days are used for very long attempts.
+
+**Verified:** in the rehearsal (15 of 15): 25 min 10 s against 20 allowed gives 26; 40 seconds gives 1; 19 min 59 s gives 20, within the limit; 20 min 1 s gives 21; a practice session changes no assignment; a second hand-in is refused as before and leaves the time; a zero does not go in. On live, the assignment the test child completed for real through the Edge Function shows 1 minute.
+
+**Not changed, for the owner (N16):** a student can still set an assignment's status to `completed` through the table, without a session. Such an assignment has no score, no report and no time. Closing it means changing `enforce_practice_assignment_rules`, which today allows a student the statuses `in_progress` and `completed`. Nothing in the client writes that status.
 
 ---
 
@@ -897,6 +974,9 @@ The audit noted a duplicate notification on quiz completion. Reproduce it first 
 4. **Verify** with the phase's queries and probes.
 5. Check Database → Backups for a recent backup before S2 and later.
 6. **Through the MCP instead.** Rehearse with one `DO` block that ends in `raise exception`, so that it always rolls back (the form in 1.5). `apply_migration` timed out twice on S0 and worked on S1. It writes the history row the other way round from the CLI: `version` is the time it ran and `name` is the string passed to it. Pass the file's timestamp as the name, then put the row into the CLI's form, `version = '<timestamp>'` and `name = '<slug>'`, as was done for S1.
+7. **When the apply tool does not answer.** On S4 `apply_migration` timed out three times and never reached the database each time (checked: no history row, nothing changed, no lock held). Before each retry, read the history table and the catalog: a retry of a file that did land would fail, and a file that half-landed must not be run again as a whole. The route that then applied both files is the one the rehearsals use: `~/.cache/eclat-audit/build-apply.mjs` writes one `DO` block that holds the file as hex, refuses to run if its md5 is not the file's or the version is already recorded, gives up after five seconds on a lock, runs the file and writes its history row (`version`, `name`, `statements`) in the same transaction. It is run with `npx supabase db query --remote --yes --file <block>` from inside the repository. Afterwards compare `md5(statements[1])` with the file's.
+8. **Storage refuses every direct delete.** `storage.objects` has a trigger that raises on any `DELETE` a person runs, so a rehearsal must not try to clean up rows there (the rollback does it), and a delete rule on that table can only be checked by evaluating its expression as each user.
+9. **After a `REVOKE EXECUTE`**, tell the API to drop the function from its list: `NOTIFY pgrst, 'reload schema';`. Until then the database still refuses the call, with a less tidy answer.
 
 **Timing:** low-traffic hour. Avoid Sunday 23:59 UTC (league reset) and 02:15 UTC (points reconcile).
 
@@ -923,11 +1003,13 @@ WHERE n.nspname = 'public'
 
 The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlindex.mjs`, `diff-live.mjs`, notes in `HANDOFF.md`). §10.6 decides whether they move into the repo.
 
+**After S4, 2026-12-13:** 155 rules, 147 in `public` and 8 on `storage.objects`, the count per table as it was after S3 (`drift-check.mjs`). The same differences from before S0 remain, each from a phase that chose it: `arena_challenges` 3 → 2, `student_streaks` 4 → 2, `students` 9 → 8, `user_roles` 4 → 3.
+
 ---
 
 ## 10. Parked decisions — surface, do not act
 
-1. **Leaderboard for signed-in users (M4).** After S4 it is no longer anonymous, but every signed-in user still sees minors' full names and schools. Options: keep as a product feature; first name plus initials; students only.
+1. **Leaderboard (M4). Still open; S4 did not close it.** The plan had `get_public_leaderboard` closed to visitors in S4. That was not done: the public home page and `/leaderboard` show the leaderboard to visitors, so closing it blanks the home page until a client change is released. Options: keep it public as a product feature; or sign-in first, which means changing the home page and `/leaderboard` to load it only for a signed-in user, releasing that, and then revoking `anon`. Either way every signed-in user still sees minors' full names and schools: keep as a product feature; first name plus initials; students only.
 2. **Self-service school accounts (M1).** `provision-user` (deployed v75) gives any user the `school` role and a `schools` row. Options: keep; or mark new schools pending until an admin approves, and hide pending schools from students.
 3. **Premium without payment (M5).** `src/components/parent/DummyPaymentModal.tsx:44` calls `upgrade-premium` (`manage-student-account/index.ts:209`). Options: disable behind a secret that defaults to off; or keep until payments exist.
 4. **Immediate feedback in daily challenge and duels.** After S2 the feedback can no longer be used to change an answer. If product also wants the correct answer withheld until the end, the key is already returned at completion (`complete-quiz-session/index.ts:438-459`); it is a small change to `submit_quiz_answer`.
@@ -936,13 +1018,12 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 7. **`http://localhost:5173/**` and `http://localhost:8080/**`** are in the shared project's redirect list. They are needed for local development against this project. Low risk; leave unless you can move development to a preview branch.
 8. **`canManageUsers`** is not enforced in the database. Enforcing it touches user and role management; needs its own design.
 9. **One attempt per assignment (M12, 3.5). Decided on 2026-12-13: applied.** An assignment is started only by the student it was given to and only while it is open.
-10. **What an assignment contains (M13, 3.5). Half decided on 2026-12-13.** The database now picks the questions when an assignment starts. **Open: the time limit**, which is still kept by the client alone, so a modified client can take as long as it likes. Options:
-    - **A. Leave it.** A child who runs out of time keeps what the app does today: the answers given so far are graded and the rest is stored as not answered.
-    - **B. Keep the first score and record the truth (recommended).** `quiz_sessions.started_at` already says when the attempt began. `finalize_quiz_session` compares it with the assignment's `duration`, and when the attempt is over the time it stores that in the report, with the minutes taken. Nothing is refused, so no child loses work, and an honest client is never late, because the app submits at the timer. The parent's review can then show "took 25 of 20 minutes". No Edge Function deploy: the report is written by `save_assignment_snapshot`, which the database already corrects (3.4). A small client change shows it.
-    - **C. Refuse what is late.** `submit_quiz_answer` refuses an answer once the time is up, and completion grades only what came in time. This is enforced for everyone, but a child whose phone sleeps or closes loses the rest with no way back, and it changes what a child sees at the timer.
+10. **What an assignment contains (M13, 3.5). Decided on 2026-12-13, both halves.** The database picks the questions when an assignment starts (3.5). For the time limit the owner chose to keep the score and record the truth: `finalize_quiz_session` stores the whole minutes from the start of the attempt to the hand-in, rounded up and never fewer than one, and nothing is refused. Applied as `20261213084330` (5.8). The options were: leave it; record the truth (built); refuse what is late, which would have cost a child whose phone sleeps the rest of the attempt.
 11. **Parents' view of results (N10, N11). N10 and N14 are applied** (2026-12-13, `20261213070538`). **Open: N11**, the read rule for parents on `student_streaks`, left for S5.
 12. **Certificates (N6, 4.4). A was applied on 2026-12-13,** as the default, since nothing issues a certificate: a student can no longer issue one and the public can no longer list them. **Open: B**, awarding. It needs `complete-quiz-session` to call `issue_certificate` after `finalize_quiz_session`, which exists for the service role, and its deploy. One student is in league tier 8 and would receive a certificate at the next quiz. Say if A was not the choice.
 13. **An invitation from the dialog to the first sign-in (M6, 4.1).** Every step is verified on its own. The whole path has not been run: it needs a super admin and a mailbox you control.
+14. **A student can mark an assignment completed by hand (N16).** Through the table, a student can set their own assignment's status to `completed` with no quiz session. It then has no score, no report and no time, and it can no longer be attempted (3.5). Nothing in the client writes that status; the old flow did. Options: close it in `enforce_practice_assignment_rules`, so that a student may only set `in_progress` (recommended; a small change to one function, rehearsed like the others); or leave it. Found while rehearsing S4.
+15. **GraphQL (N17).** The platform lists 40 tables as visible to a visitor and 42 to any signed-in user through the GraphQL endpoint, because those roles hold `SELECT` on them. Row-level security still hides the rows. Nothing in the client or in the Edge Functions uses GraphQL. Options: switch the GraphQL API off in the project's API settings; or revoke `SELECT` from `anon` on the tables a visitor should not even see the shape of. Seen after S4; not checked beyond the lint's own statement.
 
 ---
 
@@ -950,7 +1031,9 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 
 - No exploit was executed against live. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source. H1 and M11 were reproduced offline, against the deployed `send-password-reset` source with stand-ins for Auth, the database and Resend (2.3).
 - Three real reset mails went through the new `send-password-reset` on live on 2026-12-13, and the fourth request sent none (2.3). Nobody has read the mails yet. Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested offline.
-- M12, M13, N10 to N15 were found on 2026-12-13, after the audit. Applied that day: M12 and the first half of M13 (3.5), N10 and N14 (`20261213070538`), N13 and N15 (S3). Not applied: the time limit of an assignment (§10, item 10), N11 and N12. N12 is from four timings.
+- M12, M13, N10 to N15 were found on 2026-12-13, after the audit. Applied that day: M12 and the first half of M13 (3.5), N10 and N14 (`20261213070538`), N13 and N15 (S3), the second half of M13 (`20261213084330`, 5.8). Not applied: N11 and N12. N12 is from four timings.
+- S4 is applied except for the leaderboard (5.3), which was left for the owner because it is on the public home page. The leaked-password switch (5.6) is the owner's.
+- N9 was reproduced offline against the source that was deployed at the time, with stand-ins for Auth, the database and the mail sender (5.7). The fix is deployed since 2026-12-19 (version 84). On live it was checked without mail only: the limit per address has not been exercised by a real request.
 - S3 is applied (4.0). The permission flags were tried inside a rehearsal that rolled back, with an admin whose flag was turned off there. No real admin has a flag off, no admin page was opened in a browser, and no invitation was run from the dialog to the first sign-in.
 - `supabase-js` 2.76.1 sends the redirect of `generateLink` on the wire as `redirectTo`. Whether the Auth server reads that key was not checked. It does not affect the mailed link, which the function builds itself.
 - `save_assignment_snapshot` (3.4) is built and tested; see 3.0. `has_permission` (4.3) is built and applied.

@@ -3,6 +3,7 @@ import { Resend } from "https://esm.sh/resend@4.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.76.1";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { corsHeaders, preflight } from "../_shared/cors.ts";
+import { clientIp } from "../_shared/passwordReset.ts";
 
 // Phase 1 security hardening (audit findings 1.3, 2.5, 2.10):
 // - The caller MUST present a valid Supabase JWT; identity comes from the
@@ -88,13 +89,11 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Per-IP throttling (audit finding 3.4): cap at 10 verification emails/hour per client IP
-    const forwardedFor = req.headers.get("x-forwarded-for");
-    const requestIp =
-      (forwardedFor ? forwardedFor.split(",")[0].trim() : "") ||
-      req.headers.get("cf-connecting-ip")?.trim() ||
-      req.headers.get("x-real-ip")?.trim() ||
-      null;
+    // Per-IP throttling (audit finding 3.4): cap at 10 verification emails/hour per client IP.
+    // Only headers the gateway sets itself are read (audit S4, N9). x-forwarded-for is not
+    // one of them: it arrives as the caller sent it, so a caller could show a different
+    // address on every request and never reach the cap.
+    const requestIp = clientIp((name) => req.headers.get(name));
 
     if (requestIp) {
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();

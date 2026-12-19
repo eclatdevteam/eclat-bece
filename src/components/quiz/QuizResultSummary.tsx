@@ -18,6 +18,7 @@ import { PointBreakdownLedger } from "@/components/gamification/PointBreakdownLe
 import type { GamificationSessionOutcome } from "@/services/gamification/gamificationService";
 import { getDailyChallengeCountdown } from "@/services/gamification/dailyChallengeEngine";
 import type { DuelOutcomeState } from "./types";
+import { describeTimeTaken } from "@/utils/timeTaken";
 
 interface DailyChallengeLockedViewProps {
   countdown: string;
@@ -102,6 +103,8 @@ interface QuizResultSummaryProps {
   totalQuestions: number;
   answers: boolean[];
   assignmentDuration: number | null;
+  /** How long the child took on this assignment, in minutes; null when none was recorded. */
+  timeTaken: number | null;
   duelOutcome: DuelOutcomeState | null;
   gamificationOutcome: GamificationSessionOutcome | null;
   isDailyChallenge: boolean;
@@ -123,6 +126,7 @@ export function QuizResultSummary({
   totalQuestions,
   answers,
   assignmentDuration,
+  timeTaken,
   duelOutcome,
   gamificationOutcome,
   isDailyChallenge,
@@ -139,6 +143,7 @@ export function QuizResultSummary({
 }: QuizResultSummaryProps) {
   const percentage = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
   const isPassed = percentage >= 50;
+  const taken = describeTimeTaken(timeTaken, assignmentDuration);
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -176,6 +181,18 @@ export function QuizResultSummary({
               >
                 <Clock className="w-3.5 h-3.5 text-primary" />
                 <span>{assignmentDuration} Min Limit</span>
+              </Badge>
+            )}
+            {taken && (
+              <Badge
+                variant="outline"
+                data-testid="time-taken"
+                className={`text-xs sm:text-sm font-semibold px-3 py-1 rounded-full flex items-center gap-1.5 border bg-background/50 ${
+                  taken.over ? "border-amber-500/40 text-amber-600" : "border-primary/30"
+                }`}
+              >
+                <Clock className={`w-3.5 h-3.5 ${taken.over ? "text-amber-500" : "text-primary"}`} />
+                <span> Took {taken.text}</span>
               </Badge>
             )}
           </div>
