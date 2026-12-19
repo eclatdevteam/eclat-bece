@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { useSearchParams } from "react-router-dom";
 import { useTheme } from "next-themes";
+import { AVATAR_ACCEPT, avatarRejection } from "@/utils/avatarUpload";
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
@@ -146,14 +147,10 @@ export default function ParentSettingsPage() {
     if (!user || !event.target.files || event.target.files.length === 0) return;
     const file = event.target.files[0];
 
-    // File validation (Explicitly enforce the 5MB limit)
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("File size must be less than 5MB");
-      event.target.value = "";
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      toast.error("File must be an image");
+    // The limits of the avatars bucket, checked before anything is sent
+    const rejection = avatarRejection(file);
+    if (rejection) {
+      toast.error(rejection);
       event.target.value = "";
       return;
     }
@@ -443,7 +440,7 @@ export default function ParentSettingsPage() {
                     <input
                       id="avatar-input"
                       type="file"
-                      accept="image/*"
+                      accept={AVATAR_ACCEPT}
                       className="hidden"
                       onChange={handleAvatarUpload}
                     />
@@ -462,7 +459,7 @@ export default function ParentSettingsPage() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground font-medium">
-                    Supports JPG, PNG, GIF. Max file size: 5MB.
+                    Supports JPG, PNG, WebP and GIF. Max file size: 2MB.
                   </p>
                 </div>
               </div>
