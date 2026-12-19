@@ -57,7 +57,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | M1 | Med | Any user can self-grant the `school` role | §10 (decision) |
 | M5 | Med | Premium self-granted with no payment | §10 (decision) |
 | N8 | Info | Platform lint: leaked-password protection off, `pg_trgm` in `public`, performance warnings | S4, S6 |
-| N9 | Med | Per-IP limit of `send-verification-email` can be bypassed: it trusts `x-forwarded-for`, which this platform passes through as the caller sent it. Found while building S1 | S4 (built and tested offline 2026-12-13; the deploy waits for the owner) |
+| N9 | Med | Per-IP limit of `send-verification-email` can be bypassed: it trusts `x-forwarded-for`, which this platform passes through as the caller sent it. Found while building S1 | S4 (deployed 2026-12-19, version 84) |
 | M12 | Med | An assignment can be attempted again after it is completed, and by another student who has its id. The score, the completion time and the report are replaced. Found on 2026-12-13 while checking S2 | 3.5 (applied 2026-12-13) |
 | M13 | Med | What an assignment contains is the client's choice: which questions, how many, and the time limit. Found with M12 | 3.5 (the database picks the questions since 2026-12-13); the time taken is recorded since `20261213084330` (2026-12-13), see 5.8 |
 | N10 | Med | Parents cannot read any of their children's quiz results: the live rule compares the child's `parent_id` with the parent's user id. It fails closed. Found on 2026-12-13 | `20261213070538` (applied 2026-12-13) |
@@ -730,7 +730,7 @@ Today a student's browser inserts the certificate (`src/services/gamification/ce
 
 **Findings:** H5, N5, M4, N4, N9, the second half of M13, part of N8. **Branch:** `fix/audit-s4-exposure`. **Deploy order:** migration → client PR (if a revoked RPC is still referenced).
 
-**As built on 2026-12-13:** two migrations, `20261213081822_exposure_and_bucket_limits.sql` and `20261213084330_assignment_minutes_taken.sql` (5.8), both applied and recorded; the client change on the same branch; 5.7 built and tested offline, not deployed; 5.3 not done (§10.1); 5.6 is still the owner's to switch on.
+**As built on 2026-12-13:** two migrations, `20261213081822_exposure_and_bucket_limits.sql` and `20261213084330_assignment_minutes_taken.sql` (5.8), both applied and recorded; the client change on the same branch; 5.7 built and tested offline on 2026-12-13 and deployed on 2026-12-19 as version 84; 5.3 not done (§10.1); 5.6 is still the owner's to switch on.
 
 ### 5.0 As built on 2026-12-13
 
@@ -742,7 +742,7 @@ Today a student's browser inserts the certificate (`src/services/gamification/ce
 | 5.4 League tables | Applied. A visitor is refused. |
 | 5.5 N4 functions | Applied, fifteen functions. Three of the plan's list stay open, each for a reason (5.5). |
 | 5.6 Leaked password protection | Not done. It is a switch in the dashboard; it was still off at 10:10 on 2026-12-13. |
-| 5.7 N9 caller's address | Built and tested offline. **Not deployed**: the live function (version 83) still reads `x-forwarded-for`. |
+| 5.7 N9 caller's address | **Deployed on 2026-12-19 as version 84**, at the owner's go-ahead. The files on live equal the commit's byte for byte. |
 | 5.8 Minutes taken (M13) | Applied. The owner's decision of 2026-12-13. |
 
 **What the plan had wrong.** Each was found while building, and the built file follows live.
@@ -760,13 +760,14 @@ Today a student's browser inserts the certificate (`src/services/gamification/ce
 - The regression of the earlier phases (`s2-assignment-check.mjs`, all 35 checks) passes after both migrations, and so does S3's own check (`s3-api-check.mjs`: the invitation lookup, the certificates, the permission helper and the token generator).
 - Platform lints: 0028 lists 3 functions (`get_invitation_details`, `get_public_leaderboard`, `verify_certificate`; each is deliberate or parked), 0029 lists 43 (was 54).
 - Drift check (§9): 155 rules, 147 in `public` and 8 on `storage.objects`; the count per table is as it was after S3.
-- 5.7 offline (`~/.cache/eclat-audit/s4-function-harness/`): the new file passes 15 of 15; the file that is deployed fails the 4 that describe the finding.
-- Client: type check, 228 tests in 34 files, build, lint (0 errors, 188 warnings, as before) and the text check pass.
+- 5.7 offline (`~/.cache/eclat-audit/s4-function-harness/`): the new file passes 15 of 15; the file that was deployed then, version 83, fails the 4 that describe the finding.
+- 5.7 on live, on 2026-12-19 after the deploy, with no mail sent: version 84, and the gateway's JWT check still off; the three files read back from the project equal the commit's byte for byte; the function answers 401 to no token and to a bad token, so the new module loads and the handler runs; CORS is as before. In the edge log of a request that carried a forged `x-forwarded-for`, the header arrived exactly as sent, and `x-real-ip` and `cf-connecting-ip` were both present and equal, for that request and for the four others.
+- Client: type check, 228 tests in 34 files, build, lint (0 errors, 188 warnings, as before) and the text check pass. The first run on CI, on 2026-12-19, failed on one of the new tests: `QuizResultSummary.test.tsx` loaded the real Supabase client, which needs the project's address from `.env`, and CI has no `.env`. The test now replaces the client, as every other component test does, and all five gates pass without a `.env` file too.
 
 **Not verified**
 
 - No real admin uploaded a question image in a browser after the change. It was tried inside the rehearsal only.
-- 5.7 on live: it can only be checked after the deploy.
+- 5.7 with a real request on live: every request that carries a valid sign-in mails a code, so the limit per address was not exercised on live. It was exercised offline, on the file that is now deployed.
 - The client is not released. Until both sites serve it, a child who picks an avatar over 2 MB or of another type gets the server's refusal rather than a message that says why, and nobody sees the time taken.
 
 ### 5.1 H5 — question images
@@ -846,9 +847,9 @@ So the limit of 10 mails per IP per hour in that function can be sidestepped by 
 1. Replace lines 92-97 with `clientIp((name) => req.headers.get(name))` from `_shared/passwordReset.ts`. Move it to its own file under `_shared/` if you prefer.
 2. Redeploy `send-verification-email`.
 
-**Verify:** in the edge logs for a request that sent a forged `x-forwarded-for`, `request.headers.x_real_ip` equals `request.headers.cf_connecting_ip`. The two were equal for every request seen during the test.
+**Verify:** in the edge logs for a request that sent a forged `x-forwarded-for`, `request.headers.x_real_ip` equals `request.headers.cf_connecting_ip`. The two were equal for every request seen during the test. Checked again on 2026-12-19, after the deploy: equal for all five requests, and the forged header arrived as sent.
 
-**As built on 2026-12-13:** step 1 is done, as written: the six lines are replaced by `clientIp((name) => req.headers.get(name))`, imported from `../_shared/passwordReset.ts`. The file type-checks under Deno. Offline, against stand-ins for Auth, the database API and the mail sender, the new file passes 15 of 15 checks and the file that is deployed (version 83) fails the 4 that are the finding: it looks the forged address up and logs it, it believes a forged header when that is the only one, and twelve users on one address are all served where the new file serves ten and refuses two. The per-user cooldown, the fallback sender and the address check are unchanged. **Step 2, the deploy, has not been done.** It waits for the owner.
+**As built on 2026-12-13:** step 1 is done, as written: the six lines are replaced by `clientIp((name) => req.headers.get(name))`, imported from `../_shared/passwordReset.ts`. The file type-checks under Deno. Offline, against stand-ins for Auth, the database API and the mail sender, the new file passes 15 of 15 checks and the file that is deployed (version 83) fails the 4 that are the finding: it looks the forged address up and logs it, it believes a forged header when that is the only one, and twelve users on one address are all served where the new file serves ten and refuses two. The per-user cooldown, the fallback sender and the address check are unchanged. **Step 2 was done on 2026-12-19**, at the owner's go-ahead: `npx supabase functions deploy send-verification-email --no-verify-jwt --use-api --yes`, run from the repository. The function is version 84. To undo it, deploy the previous file again (`git show f3a5c5f:supabase/functions/send-verification-email/index.ts`), or restore version 83 in the dashboard. A copy of version 83 as it was on live is kept in `~/.cache/eclat-audit/out/edge-fn-send-verification-email-v83/`. The command line tool can also read a deployed function back, `npx supabase functions download <name> --use-api --workdir <a scratch folder>`, which is how the files on live were compared with the repository.
 
 ### 5.8 Minutes taken on an assignment (M13)
 
@@ -1031,8 +1032,8 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 - No exploit was executed against live. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source. H1 and M11 were reproduced offline, against the deployed `send-password-reset` source with stand-ins for Auth, the database and Resend (2.3).
 - Three real reset mails went through the new `send-password-reset` on live on 2026-12-13, and the fourth request sent none (2.3). Nobody has read the mails yet. Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested offline.
 - M12, M13, N10 to N15 were found on 2026-12-13, after the audit. Applied that day: M12 and the first half of M13 (3.5), N10 and N14 (`20261213070538`), N13 and N15 (S3), the second half of M13 (`20261213084330`, 5.8). Not applied: N11 and N12. N12 is from four timings.
-- S4 is applied except for two steps (5.0): the leaderboard (5.3), which was left for the owner because it is on the public home page, and the Edge Function (5.7), which is built and waits for the owner's go-ahead to deploy. The leaked-password switch (5.6) is the owner's.
-- N9 was reproduced offline only (5.7), against the deployed source with stand-ins for Auth, the database and the mail sender. The function on live has not been changed yet.
+- S4 is applied except for the leaderboard (5.3), which was left for the owner because it is on the public home page. The leaked-password switch (5.6) is the owner's.
+- N9 was reproduced offline against the source that was deployed at the time, with stand-ins for Auth, the database and the mail sender (5.7). The fix is deployed since 2026-12-19 (version 84). On live it was checked without mail only: the limit per address has not been exercised by a real request.
 - S3 is applied (4.0). The permission flags were tried inside a rehearsal that rolled back, with an admin whose flag was turned off there. No real admin has a flag off, no admin page was opened in a browser, and no invitation was run from the dialog to the first sign-in.
 - `supabase-js` 2.76.1 sends the redirect of `generateLink` on the wire as `redirectTo`. Whether the Auth server reads that key was not checked. It does not affect the mailed link, which the function builds itself.
 - `save_assignment_snapshot` (3.4) is built and tested; see 3.0. `has_permission` (4.3) is built and applied.
