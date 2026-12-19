@@ -16,8 +16,8 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | --- | --- |
 | Supabase projects | **One**: `mihobsoagioiknerlgae`, shared by staging (`www.eclatapp.xyz`) and production (`eclatapp.com.ng`). There is no second database to rehearse on. |
 | Scale | 22 students, 16 parents, 4 schools, 5 admins, 68,083 questions. Small, but it is real user data. |
-| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 82 of 96: S0's file is the 14th that is applied and not recorded (§10.5); S1, S2 and the three files of that day (3.5, the parents' read rule, S3) are recorded. Each of the three was applied through the Supabase MCP, and its history row was corrected to the file's version and name. On 2026-12-13 it has 84 of 98: S4's two files are recorded too, by another route: the MCP's apply tool timed out three times without reaching the database, so each file was applied through the linked command line's connection by one block that carries the file as hex, checks its md5, applies it and writes its history row in the same transaction (§8, step 7). On 2026-12-19 it has 85 of 99: the leaderboard's file is recorded too, by the same route (5.3); and, later that day, 86 of 100: release 3 is recorded (3.4). |
-| **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. One more was found on 2026-12-13: on `quiz_results` the parent's read rule has the same name on live and in the files, but an older expression (N10). The same name does not mean the same rule, so S5 must compare expressions. Found the same day: the school's read rule on `quiz_results` has the same wrong comparison (N14), and `generate_invitation_token` has failed on live since its search path was pinned (4.0), while the file reads as sound. |
+| How migrations are applied | By hand: `npx supabase db query --remote -f <file>`. When this was written the history table had 76 of the 89 files; the 13 missing ones are applied. On 2026-12-13 it has 82 of 96: S0's file is the 14th that is applied and not recorded (§10.5); S1, S2 and the three files of that day (3.5, the parents' read rule, S3) are recorded. Each of the three was applied through the Supabase MCP, and its history row was corrected to the file's version and name. On 2026-12-13 it has 84 of 98: S4's two files are recorded too, by another route: the MCP's apply tool timed out three times without reaching the database, so each file was applied through the linked command line's connection by one block that carries the file as hex, checks its md5, applies it and writes its history row in the same transaction (§8, step 7). On 2026-12-19 it has 85 of 99: the leaderboard's file is recorded too, by the same route (5.3); and, later that day, 86 of 100: release 3 is recorded (3.4). In the evening of 2026-12-19 the history was repaired (S5, 6.5): every file in the folder has a row of its own version. The table has 103 rows for 101 files. Two of the rows are older entries under other version strings, for two files that are now recorded under their own as well. |
+| **Live is not the migration files** | Policies differ on 7 tables, 2 deployed functions differ, 4 triggers and 2 functions from `20260526090000` were never deployed. Details in phase S5. One more was found on 2026-12-13: on `quiz_results` the parent's read rule has the same name on live and in the files, but an older expression (N10). The same name does not mean the same rule, so S5 must compare expressions. Found the same day: the school's read rule on `quiz_results` has the same wrong comparison (N14), and `generate_invitation_token` has failed on live since its search path was pinned (4.0), while the file reads as sound. **Closed on 2026-12-19 by S5** (`20261219195800`, 6.5): after it, the folder's final state and live agree on every rule, every function body and every trigger, bar two rules on tables that the files drop and the functions of `pg_trgm` (S6). |
 | Why that matters here | **Write every migration against the live database, not against the files.** When a policy has drifted, address both names (see 0.2). |
 | Exploits | None were run. Every finding of the audit comes from reading policy text, privileges and function bodies. M12 and M13 were shown in a rehearsal on live that rolled back (3.5), and so was every defect of S3 (4.0). |
 
@@ -51,7 +51,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | M4 | Med | Leaderboard readable anonymously, with every student's full name, id and photo link | S4 (applied 2026-12-19: the name is shortened in the database, and a visitor gets no id and no photo link, 5.3) |
 | N5 | Low | `avatars` bucket: no size or file-type limit | S4 (applied 2026-12-13) |
 | N4 | Low | Trigger and helper functions callable through the API | S4 (applied 2026-12-13) |
-| N7 | Med | Live schema cannot be reproduced from the migration files | S5 |
+| N7 | Med | Live schema cannot be reproduced from the migration files | S5 (applied 2026-12-19: `20261219195800`, 6.5) |
 | M10 | Low | `exceljs`: 8 advisories (2 high), 966 kB chunk | S6 |
 | M11 | Med | Password-reset e-mail: the `role` field of the request was spliced into the link inside the mail, so any caller could add markup to a genuine reset e-mail. Found while building S1 | S1 |
 | M1 | Med | Any user can self-grant the `school` role | §10 (decision) |
@@ -61,13 +61,14 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | M12 | Med | An assignment can be attempted again after it is completed, and by another student who has its id. The score, the completion time and the report are replaced. Found on 2026-12-13 while checking S2 | 3.5 (applied 2026-12-13) |
 | M13 | Med | What an assignment contains is the client's choice: which questions, how many, and the time limit. Found with M12 | 3.5 (the database picks the questions since 2026-12-13); the time taken is recorded since `20261213084330` (2026-12-13), see 5.8 |
 | N10 | Med | Parents cannot read any of their children's quiz results: the live rule compares the child's `parent_id` with the parent's user id. It fails closed. Found on 2026-12-13 | `20261213070538` (applied 2026-12-13) |
-| N11 | Low | No read rule for parents on `student_streaks`. The report page falls back to the profile's streak. Found on 2026-12-13 | S5 |
+| N11 | Low | No read rule for parents on `student_streaks`. The report page falls back to the profile's streak. Found on 2026-12-13 | S5 (applied 2026-12-19, 6.5) |
 | N12 | Low | `send-password-reset`: how long it takes says whether a mail was sent. Found on 2026-12-13 | 2.5 (not built) |
 | N13 | Low | Any admin can write an audit entry under another admin's id, with any action text. Found on 2026-12-13 while checking S3 | S3 (applied 2026-12-13) |
 | N14 | Med | Schools cannot read their students' quiz results: the same wrong comparison as N10, in the rule next to it. Found on 2026-12-13 while building the fix for N10 | `20261213070538` (applied 2026-12-13) |
 | N15 | Low | `generate_invitation_token` fails on live: its search path was pinned to `public`, and `gen_random_bytes` lives in `extensions`. Inviting an admin stopped at the dialog's third step. Part of M6. Found on 2026-12-13 while building S3 | S3 (applied 2026-12-13) |
 | N16 | Low | A student can write any column of their own assignments through the table: the status, with no quiz session and so no score, report or time, and also the score, the completion time, the minutes taken and the report. The second part was seen on 2026-12-19. Nothing in the client writes to that table after creating an assignment. Found on 2026-12-13 while rehearsing S4 | closed 2026-12-19 by release 3 of M2 (`20261219174500`, 3.4). §10.14 |
 | N17 | Info | The platform's lints 0026 and 0027 list 40 tables as visible to a visitor and 42 to any signed-in user through the GraphQL endpoint, because those roles hold `SELECT` on them. Row-level security still hides the rows. Nothing in the client or in the Edge Functions uses GraphQL. Seen on 2026-12-13 after S4; checked against the endpoint on 2026-12-19 (§10.15) | §10.15 (decision) |
+| N18 | Info | Nine indexes of `20260526090000` are not on live. Two are unique ones: one active subscription per student, and no two usernames that differ only in case. Live holds one such pair among 53 profiles, so the second could not be created today. Found on 2026-12-19 while building S5. Also found then: the files give a duel a minimum of thirty seconds and live does not | §10.16, §10.17 (decisions) |
 
 ### 0.4 Sequencing
 
@@ -78,7 +79,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | **S2** | Scoring integrity | ~2 days | No |
 | **S3** | Invitations, admin permissions, certificates | ~2 days | No |
 | **S4** | Exposure and bucket limits | ~1 day | No |
-| **S5** | Repair the drift | ~1 day | Yes (§10.5) |
+| **S5** | Repair the drift | ~1 day | Decided 2026-12-19. Applied (6.5) |
 | **S6** | Hygiene | ~1 day | No |
 
 ---
@@ -908,6 +909,8 @@ The number is whole minutes from the start of the attempt (`quiz_sessions.starte
 
 **Finding:** N7. **Branch:** `fix/audit-s5-reconcile-migrations`. **After:** S2 and S3. One migration, `<ts>_reconcile_live_schema.sql`.
 
+**As built on 2026-12-19: 6.5.** It says where the file differs from 6.1 to 6.3, and why.
+
 ### 6.1 Finish `20260526090000`
 
 These were never deployed: four triggers (`:215-216`, `:361-362`, `:417-418`, `:460-461`) and the functions `notify_practice_assignment_created` and `notify_practice_assignment_completed`. One visible result: **students are not told when a parent, teacher or school assigns them practice.** The client removed its own notification on the assumption that the trigger exists (`src/components/AssignPracticeDialog.tsx:206-207`).
@@ -932,14 +935,56 @@ These were never deployed: four triggers (`:215-216`, `:361-362`, `:417-418`, `:
 
 ### 6.3 Codify what exists only live
 
-- `admin_invitations` — "Super admins can delete invitations": create with explicit `TO authenticated`.
+- `admin_invitations` — "Super admins can delete invitations": create with explicit `TO authenticated`. (As built: to every role, as it is on live. 6.5.)
 - `get_invitation_details`: done in S3.
-- `create_arena_challenge`: redeploy the file's latest version (`20261012090100_quick_duel_and_matchmaking.sql:30`). The deployed one differs only in notification wording.
+- `create_arena_challenge`: redeploy the file's latest version (`20261012090100_quick_duel_and_matchmaking.sql:30`). The deployed one differs only in notification wording. **Not done as written, on 2026-12-19: that sentence is wrong.** The two differ in four more things, and the file's version is not the safer one. The live body is written down instead (6.5).
 
 ### 6.4 Correct the record
 
 - `docs/RLS_POLICY_AUDIT.md:362` and `:401` list the two live-only insert policies with no flag. Mark them, and add a note: a "last touched migration" that is a `DROP` means the policy must not exist.
-- §10.5 decides how the history table is repaired.
+- §10.5 decides how the history table is repaired. Done on 2026-12-19, before the file (6.5).
+
+### 6.5 As built, 2026-12-19
+
+The owner took the six decisions on 2026-12-19 ("go with the recommendations"). One file, `20261219195800_reconcile_live_schema.sql`, applied the same day at 19:52 UTC after a rehearsal that rolled back. Nothing in the client changed, so neither site needs a release for it.
+
+**The decisions, and what was built.**
+
+| Decision | Built |
+| --- | --- |
+| The migration history | Repaired first and outside the file. 16 rows were added to `supabase_migrations.schema_migrations`, version and name only: the text of a file that was applied by hand is the file. 14 files had no row. Two more, `20261012100000` and `20261017190000`, were recorded under other version strings (`20261012175744`, `20261017172745`) and are now recorded under their own as well, so that the folder and the table agree. Before each row was written, what its file creates by name was checked against live: all of it is there, or a later file drops it. |
+| "Parents can update their children's assignments" | Not created. It would let a parent write any column of an assignment, the score included, and no screen offers it. Dropped from the end of the chain. |
+| The notification triggers | Only `on_practice_assignment_created` is deployed: a student is told when practice is assigned to them, by a parent, a teacher or a school. `on_practice_assignment_completed` is not: `complete-quiz-session` already writes that notification (`supabase/functions/complete-quiz-session/index.ts:404-432`), so the trigger would have doubled it. The trigger and its function are dropped from the end of the chain. |
+| The two `updated_at` triggers | Neither. Dropped from the end of the chain, with the column `practice_assignments.updated_at` that one of them needs. |
+| The column drift | The files follow live: the five columns and the type of `subscriptions.amount` are dropped or changed at the end of the chain by statements that are no-ops on live. |
+| N11 | "Parents can view their children's streaks" is on `student_streaks`, with the expression of the rule on `student_topic_mastery`. The report page already reads the table (`src/pages/parent/ParentReportsPage.tsx:147`); it used to get nothing. |
+
+Also in the file: the three rules on `practice_assignments` under the names the files use, with the files' text; the seven rules of 6.2 dropped from the end of the chain; `admin_invitations.permissions`, the foreign key `students.user_id → profiles.id` and the body of `create_arena_challenge` written down.
+
+**Where the file differs from 6.1 to 6.3.**
+
+- **The notification is not the May text.** Two changes. Its type is `parent_assignment`, the type the client already opens the assignments page for (`src/components/NotificationItem.tsx:113`); with the May type, `practice_assignment`, a tap would only mark it read. And the insert is wrapped so that a notification that fails never stops the assignment: the rate limit on notifications raises after fifty of one type for one user in an hour. The function keeps `SECURITY DEFINER` and pins `search_path`, because teachers and schools assign too and their insert rule on `notifications` covers only a user's own row and their links. `EXECUTE` on it is revoked from `PUBLIC`, `anon` and `authenticated`, as for the other trigger functions. One result of the type: a task set by a teacher or a school is stored under a type whose name says "parent". Nothing in the client tells them apart.
+- **`create_arena_challenge` is written down as it is on live, not redeployed from the files.** The version in the files (`20261012090100`) would also: give every duel at least thirty seconds; change the default name to "Head-to-Head Duel"; take the challenger's name from `p_challenger_id`, an argument the caller sends, where live uses the signed-in user; and drop the guard that skips the notification when the opponent has no sign-in. The live body is in the file as it is (md5 of the body `1d271ada29c4b9d541fc529da415fcc0`), so the chain ends as live is. The minimum of thirty seconds is the owner's decision (§10.17).
+- **"Super admins can delete invitations" is written as on live**, to every role like its three sibling rules, and not with `TO authenticated` as 6.3 says. It makes no difference: a visitor holds no `DELETE` on the table, and the expression needs `auth.uid()`.
+- 6.1, step 3, still drops "Students can update assignments assigned to them". Release 3 did that on 2026-12-19.
+- 6.2 and the rest of "only in the files" are done with `DROP … IF EXISTS` at the end of the chain. No old file was edited.
+
+**What the day's inventory found, beyond the plan.**
+
+- **Indexes had never been compared.** Nine of `20260526090000` are not on live: seven plain ones, on `profiles`, `students`, `practice_assignments` and `subscriptions`, and two unique ones. They are dropped from the end of the chain, as live has them. The two unique ones are a decision for the owner (§10.16).
+- Every rule that exists under the same name on both sides was weighed by the database, both texts against every user and every row: 2,238,190 pairs, none where the two disagree. There is no second N10.
+- Three functions that the first comparison showed as "not pinned" are pinned inside a `DO` block (`20261129120000`). The index cannot read it. False positive.
+
+**Verified.**
+
+- Rehearsal (`~/.cache/eclat-audit/rehearsal-s5.tpl.sql`), rolled back, 37 of 37 checks three times. The catalog before and after differs in nine lines and no other: three rule lines gone, six added. The three renamed rules weigh the same on every user and every row (1,696 pairs). The parent's assignment writes the student exactly one notification, with the type, the title, the text and the link the client expects. Over the rate limit the assignment is still created and writes none. The parent reads their children's streak rows, of the whole table, and nobody else's. Every statement that only a fresh build needs left live as it was; the foreign key is the same object.
+- After the file, the folder was compared with live again: no rule on one side only, bar two on tables that the files drop; no function body that differs; the same 22 triggers; rule counts per table equal.
+- Through the public API (`s5-api-check.mjs`, 24 of 24): the parent creates an assignment (HTTP 201) and it is refused under a parent id that is not theirs; the parent reads the streak rows of their three children and of nobody else, and cannot write one; the child's bell lists "New Practice Task", unread, once, as the newest, a tap marks it read and the assignments page lists the assignment; the parent and the other child see neither; the trigger function is not in the API (404 for a visitor and for a child); the duel function answers as before.
+- The checks of the earlier phases pass: `s2-assignment-check.mjs`, `s4-api-check.mjs`, `r3-api-check.mjs` for both children, `s3-api-check.mjs`, `n10-parent-check.mjs`, `lb-api-check.mjs`.
+- Platform lints 0026 to 0029 as before: 40, 42, 3 and 43. Drift check in §9.
+- Side effects on the test accounts: child 2 has one more pending assignment and one read notification; child 1 has one more completed assignment (the S2 check); the parent has two more assignments given.
+
+**Not verified.** A fresh build from the folder was not run: there is no local Supabase stack on this machine. That the chain now ends as live is was read from the files, by script and by hand. The first real proof is the next preview branch or the next fresh environment.
 
 ---
 
@@ -1036,6 +1081,8 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 
 **After release 3, 2026-12-19:** 154 rules, 146 in `public` and 8 on `storage.objects`. Against the snapshot from before S0 one more table differs, as intended: `practice_assignments` 10 → 9.
 
+**After S5, 2026-12-19:** 155 rules, 147 in `public` and 8 on `storage.objects`. Against the snapshot from before S0: `student_streaks` 4 → 3 (S2 took the write rule, S5 gave parents a read rule); the other five differences are as they were, and 34 of 40 tables are unchanged. Per table, the files and live now carry the same number of rules on every table (`sqlindex.mjs` against the live extract). `practice_assignments` keeps nine rules, three of them under new names.
+
 ---
 
 ## 10. Parked decisions — surface, do not act
@@ -1044,17 +1091,19 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 2. **Self-service school accounts (M1).** `provision-user` (deployed v75) gives any user the `school` role and a `schools` row. Options: keep; or mark new schools pending until an admin approves, and hide pending schools from students.
 3. **Premium without payment (M5).** `src/components/parent/DummyPaymentModal.tsx:44` calls `upgrade-premium` (`manage-student-account/index.ts:209`). Options: disable behind a secret that defaults to off; or keep until payments exist.
 4. **Immediate feedback in daily challenge and duels.** After S2 the feedback can no longer be used to change an answer. If product also wants the correct answer withheld until the end, the key is already returned at completion (`complete-quiz-session/index.ts:438-459`); it is a small change to `submit_quiz_answer`.
-5. **Migration history.** Record the 13 hand-applied files with `npx supabase migration repair --status applied <version>`, and apply future migrations with `npx supabase db push` so the history stays true. `repair` writes to the history table; confirm the list before running it. State on 2026-12-13: `20261213021600` (S0) is applied and not recorded; `20261213034444` (S1) is applied and recorded. State on 2026-12-19, after release 3: 86 of 100 files are recorded; the 13 old ones and S0's are applied and not recorded.
+5. **Migration history.** Record the 13 hand-applied files with `npx supabase migration repair --status applied <version>`, and apply future migrations with `npx supabase db push` so the history stays true. `repair` writes to the history table; confirm the list before running it. State on 2026-12-13: `20261213021600` (S0) is applied and not recorded; `20261213034444` (S1) is applied and recorded. State on 2026-12-19, after release 3: 86 of 100 files are recorded; the 13 old ones and S0's are applied and not recorded. **Done on 2026-12-19, before the S5 file (6.5):** 16 rows added, by one `INSERT … ON CONFLICT DO NOTHING` and not by `migration repair`, so that each row could carry the file's name. Every file in the folder now has a row of its own version; 103 rows for 101 files. Two rows are left under other version strings, `20261012175744` and `20261017172745`: they record the same two files, applied once under another stamp. `npx supabase migration repair --status reverted 20261012175744 20261017172745` would remove them. They were left, because deleting a history row was not part of the decision. Future migrations: the apply route of §8, step 7, writes the row in the same transaction as the file.
 6. **Audit tooling in the repo.** Commit the index and diff scripts under `scripts/audit/` and run the drift check from CI, or keep them as a local tool.
 7. **`http://localhost:5173/**` and `http://localhost:8080/**`** are in the shared project's redirect list. They are needed for local development against this project. Low risk; leave unless you can move development to a preview branch.
 8. **`canManageUsers`** is not enforced in the database. Enforcing it touches user and role management; needs its own design.
 9. **One attempt per assignment (M12, 3.5). Decided on 2026-12-13: applied.** An assignment is started only by the student it was given to and only while it is open.
 10. **What an assignment contains (M13, 3.5). Decided on 2026-12-13, both halves.** The database picks the questions when an assignment starts (3.5). For the time limit the owner chose to keep the score and record the truth: `finalize_quiz_session` stores the whole minutes from the start of the attempt to the hand-in, rounded up and never fewer than one, and nothing is refused. Applied as `20261213084330` (5.8). The options were: leave it; record the truth (built); refuse what is late, which would have cost a child whose phone sleeps the rest of the attempt.
-11. **Parents' view of results (N10, N11). N10 and N14 are applied** (2026-12-13, `20261213070538`). **Open: N11**, the read rule for parents on `student_streaks`, left for S5.
+11. **Parents' view of results (N10, N11). N10 and N14 are applied** (2026-12-13, `20261213070538`). **N11 is applied too** (2026-12-19, `20261219195800`, 6.5): parents read the streak rows of their own children. **Closed.**
 12. **Certificates (N6, 4.4). A was applied on 2026-12-13,** as the default, since nothing issues a certificate: a student can no longer issue one and the public can no longer list them. **Open: B**, awarding. It needs `complete-quiz-session` to call `issue_certificate` after `finalize_quiz_session`, which exists for the service role, and its deploy. One student is in league tier 8 and would receive a certificate at the next quiz. Say if A was not the choice.
 13. **An invitation from the dialog to the first sign-in (M6, 4.1).** Every step is verified on its own. The whole path has not been run: it needs a super admin and a mailbox you control.
 14. **A student can write to their own assignments by hand (N16). Decided on 2026-12-19: close it with release 3 of M2.** Through the table, a student can set their own assignment's status to `completed` with no quiz session. It then has no score, no report and no time, and it can no longer be attempted (3.5). Nothing in the client writes that status; the old flow did. **Wider than first written:** the same rule lets a student write the score, the completion time, the minutes taken and the report, which is the part of M2 that release 1 left open. This was seen on 2026-12-19, in the rehearsal of release 3. **The first recommendation here was to change `enforce_practice_assignment_rules` so that a student may only set `in_progress`. That is withdrawn:** it would leave every other column writable. The file that closes both is release 3 (3.4). It was applied on 2026-12-19, once both sites served the new client. **Closed.**
 15. **GraphQL (N17).** The platform lists 40 tables as visible to a visitor and 42 to any signed-in user through the GraphQL endpoint, because those roles hold `SELECT` on them. Row-level security still hides the rows. Nothing in the client or in the Edge Functions uses GraphQL. **Checked against the endpoint on 2026-12-19, read-only:** a visitor can name 38 tables and their columns; rows come back from one table only, `subjects`, which is public by design; 27 tables are refused by the database and 10 answer with no rows. In the day of request logs the project keeps there was no call to GraphQL. **Recommended: switch the GraphQL API off** in the project's API settings, unless a tool outside this repository uses it. The owner's to do; it cannot be done from here. The other option, revoking `SELECT` from `anon` on those tables, changes grants on 40 tables for a name list.
+16. **Two unique indexes of `20260526090000` are not on live (N18; found on 2026-12-19 while building S5).** The files would create `idx_subscriptions_one_active_per_student`, one active subscription per student, and `idx_profiles_username_lower_unique`, no two usernames that differ only in case. Live has neither, and nothing says whether they were left out on purpose. For now the files follow live (6.5), as for the columns. **Live holds one pair of profile rows whose usernames differ only in case, among 53**, so the second could not be created as things are. Whose rows they are was not read. The first could be created today: `subscriptions` has no rows. Options: leave both; or add the subscription guard now, and the username one once the pair is settled. The seven plain indexes of the same file are of no weight at 32 assignments and 53 profiles; they can wait for the day the tables grow.
+17. **A duel of any length (found on 2026-12-19 while building S5).** The `create_arena_challenge` of the files (`20261012090100`) gives every duel at least thirty seconds: `GREATEST(30, COALESCE(p_max_time_seconds, 120))`. The one on live takes whatever the caller sends. Live's body was written into the files as it is, because the file's version changes four other things (6.5). If the minimum is wanted it is one line in a new file. Recommended: yes, with the next migration that touches duels.
 
 ---
 
@@ -1062,14 +1111,17 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 
 - No exploit was executed against live. The two live-only policies and H1 are confirmed from policy text, privileges, the deployed function bodies and the Auth server source. H1 and M11 were reproduced offline, against the deployed `send-password-reset` source with stand-ins for Auth, the database and Resend (2.3).
 - Three real reset mails went through the new `send-password-reset` on live on 2026-12-13, and the fourth request sent none (2.3). Nobody has read the mails yet. Whether `PUBLIC_SITE_URL` is set on the project could not be read; both cases were tested offline.
-- M12, M13, N10 to N15 were found on 2026-12-13, after the audit. Applied that day: M12 and the first half of M13 (3.5), N10 and N14 (`20261213070538`), N13 and N15 (S3), the second half of M13 (`20261213084330`, 5.8). Not applied: N11, N12, and N16, which closes with release 3 (3.4). N12 is from four timings.
+- M12, M13, N10 to N15 were found on 2026-12-13, after the audit. Applied that day: M12 and the first half of M13 (3.5), N10 and N14 (`20261213070538`), N13 and N15 (S3), the second half of M13 (`20261213084330`, 5.8). Not applied that day: N12 and N16. N16 closed with release 3 on 2026-12-19 (3.4) and N11 with S5 the same day (6.5). N12 is from four timings.
 - S4 is applied, the leaderboard included since 2026-12-19 (5.3). Its two public pages were checked in a browser by a script, as counts, on staging and on production; nobody has looked at them, and no signed-in user has opened them since. The leaked-password switch (5.6) is the owner's and was still off on 2026-12-19.
 - Release 3 of M2 (3.4) was applied on 2026-12-19 and checked through the public API with the test accounts. The old client's path, a direct write after completing an assignment, was shown in the rehearsal only: no site serves that client any more.
 - N9 was reproduced offline against the source that was deployed at the time, with stand-ins for Auth, the database and the mail sender (5.7). The fix is deployed since 2026-12-19 (version 84). On live it was checked without mail only: the limit per address has not been exercised by a real request.
 - S3 is applied (4.0). The permission flags were tried inside a rehearsal that rolled back, with an admin whose flag was turned off there. No real admin has a flag off, no admin page was opened in a browser, and no invitation was run from the dialog to the first sign-in.
 - `supabase-js` 2.76.1 sends the redirect of `generateLink` on the wire as `redirectTo`. Whether the Auth server reads that key was not checked. It does not affect the mailed link, which the function builds itself.
 - `save_assignment_snapshot` (3.4) is built and tested; see 3.0. `has_permission` (4.3) is built and applied.
-- The two notification functions from `20260526090000` have not been compiled against today's schema.
+- The two notification functions from `20260526090000` were compiled against today's schema in the rehearsal of S5 (6.5). One is deployed, changed; the other is not deployed, because `complete-quiz-session` writes that notification.
+- S5 is applied (6.5). **A fresh build from the folder was not run:** there is no local Supabase stack on this machine. That the chain ends as live is was read from the files, by script and by hand; `sqlindex.mjs` cannot read `DO` blocks, `DROP COLUMN` or `ADD CONSTRAINT`, so what it lists there was checked by hand.
+- The new notification was seen through the API, as the bell's list reads it. Nobody has tapped it in a browser. A teacher's and a school's assignment were not made: only a parent's assignment and the service role's insert were run.
+- For the history repair, the two rows under other version strings were left in the table (§10.5).
 - Alternatives to `exceljs` were not evaluated.
 - Deployed source was read for `send-password-reset` and `provision-user` only. The other 12 Edge Functions were checked by JWT flag only.
 - Policy expressions were compared for the policies tied to findings; the rest were compared by name and command.
