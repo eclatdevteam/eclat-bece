@@ -4,6 +4,16 @@
 **Scope:** 153 live policies across 39 tables in `public`, cross-referenced against 87 files in `supabase/migrations/`.
 **Policy:** Read-only audit & recommendations — migrations are **not** squashed.
 
+> **Update, 2026-12-19.** The drift of §2.1 is closed, and the inventory in §3 is the picture of 2026-12-07. What became of the seven:
+>
+> - `subscriptions` "Service role can manage subscriptions": dropped in `20261207213000_subscriptions_rls_cleanup.sql`.
+> - `subscriptions` "Parents can view own subscriptions": written down in the same file.
+> - `practice_assignments` "Students can update assignments assigned to them": **must not exist.** It let a student write the score and the report. Dropped in `20261219174500_assignment_report_release3.sql`.
+> - `practice_assignments` "Parents can create assignments", "Parents can view assignments they created", "Students can view assignments assigned to them": renamed in `20261219195800_reconcile_live_schema.sql` to the names the files already used, with the files' text. Same meaning.
+> - `admin_invitations` "Super admins can delete invitations": written down in `20261219195800_reconcile_live_schema.sql`, as it is on live (to every role, like its three sibling rules; a visitor holds no `DELETE` on the table).
+>
+> The same file brings the rest of the folder and the live schema together: `docs/SECURITY_FIXES_IMPLEMENTATION_PLAN.md`, §6.
+
 ---
 
 ## 1. Executive Summary
@@ -53,6 +63,8 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 ---
 
 ## 3. Complete Live Policy Inventory (All 39 Tables)
+
+**How to read "Last Touched Migration".** It is the last file that names the policy, whether it creates it or drops it. **A `DROP` means the policy must not exist**: the row is then a policy that was live without a file, and the flag says so.
 
 ### `admin_audit_log` (2 policies)
 
@@ -359,7 +371,7 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 
 | Policy Name | Cmd | Roles | Last Touched Migration | Flags |
 | --- | --- | --- | --- | --- |
-| `Students can insert own record` | `INSERT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
+| `Students can insert own record` | `INSERT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` (a `DROP`) | **LIVE-ONLY, MUST NOT EXIST.** Any signed-in user could create their own student row. Dropped in `20261213021600_close_live_only_write_paths.sql`. |
 | `Admins can view all students` | `SELECT` | `{public}` | `20251203120000_admin_view_users.sql` | — |
 | `Parents can view their children` | `SELECT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
 | `Schools can view their students` | `SELECT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
@@ -398,6 +410,6 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 | Policy Name | Cmd | Roles | Last Touched Migration | Flags |
 | --- | --- | --- | --- | --- |
 | `Super admins can manage user_roles` | `ALL` | `{public}` | `20251203060000_admin_permissions.sql` | — |
-| `System can insert roles` | `INSERT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
+| `System can insert roles` | `INSERT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` (a `DROP`) | **LIVE-ONLY, MUST NOT EXIST.** Any signed-in user could give themselves the `admin` label. Dropped in `20261213021600_close_live_only_write_paths.sql`. |
 | `Admins can view all user_roles` | `SELECT` | `{public}` | `20251203060000_admin_permissions.sql` | — |
 | `Users can view own roles` | `SELECT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
