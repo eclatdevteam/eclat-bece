@@ -3,6 +3,14 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QuizResultSummary } from "../QuizResultSummary";
 
+// The points ledger under the result imports the auth hook, which loads the Supabase
+// client. That module builds a real client as it loads, which needs the project's
+// address: set in .env on a developer's machine and absent on CI. So it is replaced,
+// as in the other component tests. Nothing in these tests calls it.
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { auth: { signOut: vi.fn(), getSession: vi.fn(), onAuthStateChange: vi.fn() } },
+}));
+
 const noop = () => {};
 const base = {
   score: 2,
