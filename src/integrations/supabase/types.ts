@@ -1791,6 +1791,7 @@ export type Database = {
           currency: string
           expires_at: string | null
           id: string
+          metadata: NonNullable<Json>
           parent_id: string
           plan: string
           started_at: string
@@ -1805,6 +1806,7 @@ export type Database = {
           currency?: string
           expires_at?: string | null
           id?: string
+          metadata?: NonNullable<Json>
           parent_id: string
           plan?: string
           started_at?: string
@@ -1818,6 +1820,7 @@ export type Database = {
           currency?: string
           expires_at?: string | null
           id?: string
+          metadata?: NonNullable<Json>
           parent_id?: string
           plan?: string
           started_at?: string
@@ -2023,7 +2026,48 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_admin_flag_people: {
+        Args: { p_flag_ids: string[] }
+        Returns: {
+          flag_id: string
+          resolver_name: string
+          student_email: string
+          student_name: string
+        }[]
+      }
       get_admin_id: { Args: { _user_id: string }; Returns: string }
+      get_admin_people_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          parent_count: number
+          school_count: number
+          student_count: number
+        }[]
+      }
+      get_admin_quiz_results_export: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          class_year: Database["public"]["Enums"]["class_year"]
+          completed_at: string
+          correct_answers: number
+          id: string
+          score: number
+          student_name: string
+          subject: string
+          total_questions: number
+        }[]
+      }
+      get_admin_students_export: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          class_year: Database["public"]["Enums"]["class_year"]
+          created_at: string
+          email: string
+          full_name: string
+          onboarding_completed: boolean
+          student_id: string
+        }[]
+      }
       get_admin_subjects_with_counts: {
         Args: Record<PropertyKey, never>
         Returns: {

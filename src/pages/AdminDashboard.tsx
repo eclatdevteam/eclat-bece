@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, BookOpen, Trophy, TrendingUp, Activity, Shield, ChevronLeft, ChevronRight, UserPlus, UserMinus, Edit, Trash2, Mail, Upload, Search, Download, Filter, Flag } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPeopleCounts } from "@/services/adminPeople";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { Separator } from "@/components/ui/separator";
@@ -54,19 +55,17 @@ export default function AdminDashboard() {
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
+            // The three counts of people come from a function: reading the tables
+            // themselves needs canManageUsers, which an admin may not hold.
             const [
-                { count: studentCount },
-                { count: parentCount },
-                { count: schoolCount },
+                peopleCounts,
                 { count: year6Questions },
                 { count: year9Questions },
                 { count: quizzesTaken },
                 { data: activeTodayData },
                 { count: flagsCount }
             ] = await Promise.all([
-                supabase.from("students").select("*", { count: "exact", head: true }),
-                supabase.from("parents").select("*", { count: "exact", head: true }),
-                supabase.from("schools").select("*", { count: "exact", head: true }),
+                fetchPeopleCounts(),
                 supabase.from("quiz_questions_year6").select("*", { count: "exact", head: true }),
                 supabase.from("quiz_questions_year9").select("*", { count: "exact", head: true }),
                 supabase.from("quiz_results").select("*", { count: "exact", head: true }),
@@ -80,9 +79,9 @@ export default function AdminDashboard() {
 
             return {
                 stats: {
-                    totalStudents: studentCount || 0,
-                    totalParents: parentCount || 0,
-                    totalSchools: schoolCount || 0,
+                    totalStudents: peopleCounts.students,
+                    totalParents: peopleCounts.parents,
+                    totalSchools: peopleCounts.schools,
                     totalQuestions: (year6Questions || 0) + (year9Questions || 0),
                     totalQuizzesTaken: quizzesTaken || 0,
                     activeStudentsToday: activeTodayCount,

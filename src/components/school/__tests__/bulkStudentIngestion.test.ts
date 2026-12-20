@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import Papa from "papaparse";
 import { buildExcelWorkbookBuffer, excelCellToString, readExcelRosterRows } from "../bulkRosterExcel";
 import {
@@ -7,6 +8,10 @@ import {
   autoGenerateUsername,
   parseRawRosterRows,
 } from "../bulkRosterParser";
+
+// A workbook kept beside this file, as the reader takes it (fixtures/README.md).
+const fixture = (name: string) =>
+  new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 
 describe("Bulk Student Ingestion Validation Engine", () => {
   const mockClasses = [
@@ -103,8 +108,8 @@ describe("Bulk Student Ingestion Validation Engine", () => {
     expect(results[2].status).toBe("ready");
   });
 
-  it("parses rows extracted from binary Excel workbooks (ExcelJS format)", async () => {
-    // Construct an Excel workbook in memory using ExcelJS
+  it("parses rows read back from a workbook written in memory", async () => {
+    // Write a workbook with the dialog's own writer, then read it
     const sampleExcelData = [
       {
         "Full Name": "Chidi Eze",
@@ -196,12 +201,12 @@ describe("Bulk Student Ingestion Validation Engine", () => {
     expect(parsed[0].status).toBe("ready");
   });
 
-  it("extracts rich text, hyperlink, formula, and empty ExcelJS cell values cleanly", async () => {
+  it("gives text for empty, text, number and date cells, and no rows for an empty worksheet", async () => {
     expect(excelCellToString(null)).toBe("");
     expect(excelCellToString(undefined)).toBe("");
-    expect(excelCellToString({ richText: [{ text: "Ada " }, { text: "Okafor" }] })).toBe("Ada Okafor");
-    expect(excelCellToString({ text: "ada@example.com", hyperlink: "mailto:ada@example.com" })).toBe("ada@example.com");
-    expect(excelCellToString({ formula: "A1&B1", result: "JSS 3A" })).toBe("JSS 3A");
+    expect(excelCellToString("Ada Okafor")).toBe("Ada Okafor");
+    expect(excelCellToString(9)).toBe("9");
+    expect(excelCellToString(new Date(Date.UTC(2020, 0, 2)))).toBe("2020-01-02T00:00:00.000Z");
 
     const emptySheetBuffer = await buildExcelWorkbookBuffer(
       "EmptySheet",
@@ -211,5 +216,87 @@ describe("Bulk Student Ingestion Validation Engine", () => {
     const { hasWorksheet, rows } = await readExcelRosterRows(emptySheetBuffer);
     expect(hasWorksheet).toBe(true);
     expect(rows).toEqual([]);
+  });
+
+  it("reads the template the dialog used to download, which exceljs wrote", async () => {
+    const { hasWorksheet, rows } = await readExcelRosterRows(fixture("roster-made-by-exceljs.xlsx"));
+    expect(hasWorksheet).toBe(true);
+    expect(rows[0]).toEqual({
+      "Full Name": "Ada Okafor",
+      Cohort: "year_9",
+      "Class Arm": "JSS 3A",
+      Username: "ada.okafor",
+      "Temporary Password": "Password123!",
+    });
+
+    const parsed = parseRawRosterRows(rows.slice(0, 4), mockClasses);
+    expect(parsed.map((r) => r.fullName)).toEqual([
+      "Ada Okafor",
+      "Kwame Mensah",
+      "Fatima Bello",
+      "Chidi Eze",
+    ]);
+    expect(parsed.every((r) => r.status === "ready")).toBe(true);
+  });
+
+  it("reads every kind of cell as its text, and skips empty rows", async () => {
+    const { rows } = await readExcelRosterRows(fixture("roster-made-by-exceljs.xlsx"));
+
+    // Rich text, a hyperlink and a formula's result are text. A formula with no
+    // result and a formula in error are empty.
+    expect(rows[4]).toEqual({
+      "Full Name": "Rich Text",
+      Cohort: "ada@example.com",
+      "Class Arm": "Formula Result",
+      Username: "",
+      "Temporary Password": "",
+    });
+
+    // A date, a number, true, spaces only, and text that looks like a number.
+    expect(rows[5]).toMatchObject({
+      "Full Name": "2020-01-02T00:00:00.000Z",
+      Cohort: "9",
+      "Class Arm": "true",
+      "Temporary Password": "0123",
+    });
+    expect(rows[5].Username.trim()).toBe("");
+
+    // The empty row is not there, and the row after it is.
+    expect(rows).toHaveLength(7);
+    expect(rows[6]).toEqual({
+      "Full Name": "Last Row",
+      Cohort: "",
+      "Class Arm": "",
+      Username: "",
+      "Temporary Password": "",
+    });
+  });
+
+  it("reads a workbook saved by a spreadsheet program", async () => {
+    const { rows } = await readExcelRosterRows(fixture("roster-saved-by-libreoffice.xlsx"));
+    const parsed = parseRawRosterRows(rows, mockClasses);
+
+    expect(parsed.map((r) => r.fullName)).toEqual([
+      "Ada Okafor",
+      "Kwame Mensah",
+      "Fatima Bello",
+      "Chidi Eze",
+      "Ngozi Okeke",
+      "Emeka Okonkwo",
+    ]);
+    expect(parsed[4].cohort).toBe("year_6");
+    expect(parsed[4].classId).toBe("class-3");
+    expect(parsed[4].password).toBe("Pass123!");
+    expect(parsed.every((r) => r.status === "ready")).toBe(true);
+  });
+
+  it("says a plain sentence for a file that is not a workbook", async () => {
+    const bytes = new TextEncoder().encode("Full Name,Cohort\nAda Okafor,year_9");
+    const notAWorkbook = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(notAWorkbook).set(bytes);
+
+    await expect(readExcelRosterRows(notAWorkbook)).rejects.toThrow(
+      "This file is not an Excel (.xlsx) workbook. Save it as .xlsx or .csv, then try again."
+    );
   });
 });
