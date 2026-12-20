@@ -13,6 +13,8 @@
 > - `admin_invitations` "Super admins can delete invitations": written down in `20261219195800_reconcile_live_schema.sql`, as it is on live (to every role, like its three sibling rules; a visitor holds no `DELETE` on the table).
 >
 > The same file brings the rest of the folder and the live schema together: `docs/SECURITY_FIXES_IMPLEMENTATION_PLAN.md`, §6.
+>
+> **Update, 2026-12-20.** Five rules in the inventory of section 3 changed on live in `20261220065238_admin_people_rules_need_can_manage_users.sql` (the security plan, section 7.10): "Admins can view all profiles", "… students", "… parents", "… schools" and "… user_roles". Each is now for `{authenticated}` and asks for `canManageUsers`; a super admin passes whatever the flags say. Before, any active admin could read all five tables. The rows below say so.
 
 ---
 
@@ -186,7 +188,7 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 | Policy Name | Cmd | Roles | Last Touched Migration | Flags |
 | --- | --- | --- | --- | --- |
 | `Parents can insert own record` | `INSERT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
-| `Admins can view all parents` | `SELECT` | `{public}` | `20251203120000_admin_view_users.sql` | — |
+| `Admins can view all parents` | `SELECT` | `{authenticated}` | `20261220065238_admin_people_rules_need_can_manage_users.sql` | asks for `canManageUsers`; a super admin passes |
 | `Parents can view own record` | `SELECT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
 
 ### `practice_assignments` (10 policies)
@@ -208,7 +210,7 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 
 | Policy Name | Cmd | Roles | Last Touched Migration | Flags |
 | --- | --- | --- | --- | --- |
-| `Admins can view all profiles` | `SELECT` | `{public}` | `20251203060000_admin_permissions.sql` | — |
+| `Admins can view all profiles` | `SELECT` | `{authenticated}` | `20261220065238_admin_people_rules_need_can_manage_users.sql` | asks for `canManageUsers`; a super admin passes |
 | `Parents can view their children's profiles` | `SELECT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
 | `Schools can view their students' profiles` | `SELECT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
 | `Teachers can view their led classes' students' profiles` | `SELECT` | `{authenticated}` | `20261004140000_teacher_lead_class_scope.sql` | — |
@@ -310,7 +312,7 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 | Policy Name | Cmd | Roles | Last Touched Migration | Flags |
 | --- | --- | --- | --- | --- |
 | `Schools can insert own record` | `INSERT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
-| `Admins can view all schools` | `SELECT` | `{public}` | `20251203120000_admin_view_users.sql` | — |
+| `Admins can view all schools` | `SELECT` | `{authenticated}` | `20261220065238_admin_people_rules_need_can_manage_users.sql` | asks for `canManageUsers`; a super admin passes |
 | `Schools can view own record` | `SELECT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
 | `Schools can update own record` | `UPDATE` | `{authenticated}` | `20261003120000_school_security_hardening.sql` | — |
 
@@ -372,7 +374,7 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 | Policy Name | Cmd | Roles | Last Touched Migration | Flags |
 | --- | --- | --- | --- | --- |
 | `Students can insert own record` | `INSERT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` (a `DROP`) | **LIVE-ONLY, MUST NOT EXIST.** Any signed-in user could create their own student row. Dropped in `20261213021600_close_live_only_write_paths.sql`. |
-| `Admins can view all students` | `SELECT` | `{public}` | `20251203120000_admin_view_users.sql` | — |
+| `Admins can view all students` | `SELECT` | `{authenticated}` | `20261220065238_admin_people_rules_need_can_manage_users.sql` | asks for `canManageUsers`; a super admin passes |
 | `Parents can view their children` | `SELECT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
 | `Schools can view their students` | `SELECT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` | — |
 | `Students can view own record` | `SELECT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
@@ -411,5 +413,5 @@ Statements referencing a `(table, policyname)` pair never created in any earlier
 | --- | --- | --- | --- | --- |
 | `Super admins can manage user_roles` | `ALL` | `{public}` | `20251203060000_admin_permissions.sql` | — |
 | `System can insert roles` | `INSERT` | `{public}` | `20260526090000_parent_student_accounts_assignments.sql` (a `DROP`) | **LIVE-ONLY, MUST NOT EXIST.** Any signed-in user could give themselves the `admin` label. Dropped in `20261213021600_close_live_only_write_paths.sql`. |
-| `Admins can view all user_roles` | `SELECT` | `{public}` | `20251203060000_admin_permissions.sql` | — |
+| `Admins can view all user_roles` | `SELECT` | `{authenticated}` | `20261220065238_admin_people_rules_need_can_manage_users.sql` | asks for `canManageUsers`; a super admin passes |
 | `Users can view own roles` | `SELECT` | `{public}` | `20251028060532_4075cd20-e430-48d2-aeab-8898774beaea.sql` | — |
