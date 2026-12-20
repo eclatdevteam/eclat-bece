@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/pagination";
 import { Edit, CheckCircle, AlertTriangle, ShieldAlert, Loader2, ArrowLeft, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchFlagPeople } from "@/services/adminPeople";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { EditQuestionDialog } from "@/components/admin/EditQuestionDialog";
@@ -95,20 +96,14 @@ export default function FlagReportsPage() {
         queryFn: async (): Promise<FlagReportsResult> => {
             const from = (page - 1) * PAGE_SIZE;
 
+            // Who flagged and who resolved is not read here: through the tables that
+            // needs canManageUsers. It comes from get_admin_flag_people, which checks
+            // the flag reports permission.
             let query = supabase
                 .from("flagged_questions")
                 .select(
-                    `
-                    id, student_id, class_year, question_id, subject, topic, question_text,
-                    reason, details, status, uploaded_by, created_at, resolved_at, resolved_by,
-                    student:students(
-                        profile:profiles(
-                            full_name,
-                            email
-                        )
-                    ),
-                    resolver:profiles!flagged_questions_resolved_by_fkey(full_name)
-                `,
+                    `id, student_id, class_year, question_id, subject, topic, question_text,
+                    reason, details, status, uploaded_by, created_at, resolved_at, resolved_by`,
                     { count: "exact" }
                 )
                 .order("created_at", { ascending: false })
@@ -128,6 +123,18 @@ export default function FlagReportsPage() {
             if (fetchError) throw fetchError;
 
             const flags = (rows ?? []) as FlagReport[];
+
+            // Who flagged and who resolved, for this page, put into the shape the
+            // embedded read used to give, so the cards below are unchanged.
+            const people = await fetchFlagPeople(flags.map((f) => f.id));
+            for (const flag of flags) {
+                const person = people[flag.id];
+                if (!person) continue;
+                flag.student = { profile: { full_name: person.studentName, email: person.studentEmail } };
+                if (person.resolverName) {
+                    flag.resolver = { full_name: person.resolverName };
+                }
+            }
 
             // Resolve uploader display names for this page. The admins table's RLS
             // only lets an admin read their own row, so names come from a gated RPC.

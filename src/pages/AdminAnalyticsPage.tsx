@@ -22,6 +22,7 @@ import {
 } from "recharts";
 import { Loader2, Users, BookOpen, Trophy, TrendingUp } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPeopleCounts } from "@/services/adminPeople";
 import { format, subDays } from "date-fns";
 
 const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042"];
@@ -45,18 +46,15 @@ export default function AdminAnalyticsPage() {
     const fetchAnalytics = async () => {
         setLoading(true);
         try {
-            // 1. Fetch User Counts & Total Quizzes concurrently with bounded 30-day window for recent results
+            // 1. User counts (from a function: the tables need canManageUsers),
+            //    total quizzes, and the last 30 days of results
             const thirtyDaysAgo = subDays(new Date(), 30).toISOString();
             const [
-                { count: studentCount },
-                { count: parentCount },
-                { count: schoolCount },
+                peopleCounts,
                 { count: allTimeQuizzesCount },
                 { data: recentResults }
             ] = await Promise.all([
-                supabase.from("students").select("*", { count: "exact", head: true }),
-                supabase.from("parents").select("*", { count: "exact", head: true }),
-                supabase.from("schools").select("*", { count: "exact", head: true }),
+                fetchPeopleCounts(),
                 supabase.from("quiz_results").select("*", { count: "exact", head: true }),
                 supabase
                     .from("quiz_results")
@@ -65,9 +63,9 @@ export default function AdminAnalyticsPage() {
             ]);
 
             setUserStats([
-                { name: "Students", value: studentCount || 0 },
-                { name: "Parents", value: parentCount || 0 },
-                { name: "Schools", value: schoolCount || 0 },
+                { name: "Students", value: peopleCounts.students },
+                { name: "Parents", value: peopleCounts.parents },
+                { name: "Schools", value: peopleCounts.schools },
             ]);
 
             setTotalQuizzes(allTimeQuizzesCount || 0);

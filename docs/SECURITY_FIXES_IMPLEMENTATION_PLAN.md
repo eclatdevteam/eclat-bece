@@ -68,7 +68,8 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | N15 | Low | `generate_invitation_token` fails on live: its search path was pinned to `public`, and `gen_random_bytes` lives in `extensions`. Inviting an admin stopped at the dialog's third step. Part of M6. Found on 2026-12-13 while building S3 | S3 (applied 2026-12-13) |
 | N16 | Low | A student can write any column of their own assignments through the table: the status, with no quiz session and so no score, report or time, and also the score, the completion time, the minutes taken and the report. The second part was seen on 2026-12-19. Nothing in the client writes to that table after creating an assignment. Found on 2026-12-13 while rehearsing S4 | closed 2026-12-19 by release 3 of M2 (`20261219174500`, 3.4). §10.14 |
 | N17 | Info | The platform's lints 0026 and 0027 list 40 tables as visible to a visitor and 42 to any signed-in user through the GraphQL endpoint, because those roles hold `SELECT` on them. Row-level security still hides the rows. Nothing in the client or in the Edge Functions uses GraphQL. Seen on 2026-12-13 after S4; checked against the endpoint on 2026-12-19 (§10.15) | §10.15 (decision) |
-| N18 | Info | Nine indexes of `20260526090000` are not on live. Two are unique ones: one active subscription per student, and no two usernames that differ only in case. Live holds one such pair among 53 profiles, so the second could not be created today. Found on 2026-12-19 while building S5. Also found then: the files give a duel a minimum of thirty seconds and live does not | §10.16, §10.17 (decisions) |
+| N18 | Info | Nine indexes of `20260526090000` are not on live. Two are unique ones: one active subscription per student, and no two usernames that differ only in case. Also found then: the files give a duel at least thirty seconds and live does not. Found on 2026-12-19 while building S5. **A correction of the same day:** the first report said live held one pair of usernames that differ only in case; it does not (the count had grouped the profiles without a username) | fixed 2026-12-19, `20261219221000` (7.7) |
+| N19 | Low | Premium could not be bought: `upgrade-premium` writes `subscriptions.metadata`, a column that live did not have, and a plan value that a live-only check refused. Read on 2026-12-19 while planning S6. The state that M5 was in | fixed 2026-12-19, `20261219221000` (7.9, 7.7) |
 
 ### 0.4 Sequencing
 
@@ -80,7 +81,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | **S3** | Invitations, admin permissions, certificates | ~2 days | No |
 | **S4** | Exposure and bucket limits | ~1 day | No |
 | **S5** | Repair the drift | ~1 day | Decided 2026-12-19. Applied (6.5) |
-| **S6** | Hygiene | ~1 day | No |
+| **S6** | Hygiene | ~1 day for 7.1 to 7.6; about three more days with 7.7 to 7.11 | Decided 2026-12-19. **Built by 2026-12-20 and committed on `refactor/audit-s6-hygiene`:** two migrations are applied and recorded (7.7 and the first part of 7.10) and `complete-quiz-session` is deployed as version 7 (7.11); 7.1, 7.2, 7.3 and 7.6 are on the branch. The five rules of 7.10 wait for both sites to serve the new client. 7.4, 7.5 and the rest of 7.3 wait for the owner; the owner runs 7.12 |
 
 ---
 
@@ -591,7 +592,7 @@ With the change, in the same rehearsal, a second session on a completed assignme
 
 ### 4.0 As built on 2026-12-13
 
-**Status.** Applied. `20261213072137_admin_invitations_permissions_certificates.sql` is on live and recorded in the history. Its client half is on branch `fix/audit-s3-accounts-and-admin`, with the client half of 3.5. No Edge Function was deployed: certificates went with option A.
+**Status.** Applied. `20261213072137_admin_invitations_permissions_certificates.sql` is on live and recorded in the history. Its client half is on branch `fix/audit-s3-accounts-and-admin`, with the client half of 3.5. No Edge Function was deployed: certificates went with option A. Option B, the Tier 8 rule alone, was built and deployed on 2026-12-19 in S6 (7.11).
 
 **One file, five parts, each with its own piece of the ROLLBACK block:** 1a the token generator (N15), 1b the invitation lookup (M6), 2 `finalize_admin_creation` (M9), 3 `has_permission` and 23 rules (M8), 4 certificates (N6), 5 the audit entry (N13). Functions and rules were taken from the live definitions and changed by exact text replacement. It was built after the check below, and the check is kept because it says why the file differs from the steps.
 
@@ -735,7 +736,7 @@ Today a student's browser inserts the certificate (`src/services/gamification/ce
 
 **As checked (4.0):** nothing issues certificates today, so step 2 would launch the feature. Whether to do it is §10, item 12. The verification code gets 8 characters, and the public lookup returns only what the page shows.
 
-**As built (4.0), option A.** Step 1 is applied. The code is `ECLAT-XXXX-XXXX`: eight characters out of 31, found also by the eight alone, in any case, without spaces or dashes. The lookup answers `{valid: false}` to everything that is not a certificate. In the client, `verifyCertificateByCode` calls `verify_certificate`, and the code that issued certificates from the browser is gone (`generateVerificationCode`, `issueCertificate`, `checkAndAwardMilestoneCertificates`; they had no caller). Step 2 is not done.
+**As built (4.0), option A.** Step 1 is applied. The code is `ECLAT-XXXX-XXXX`: eight characters out of 31, found also by the eight alone, in any case, without spaces or dashes. The lookup answers `{valid: false}` to everything that is not a certificate. In the client, `verifyCertificateByCode` calls `verify_certificate`, and the code that issued certificates from the browser is gone (`generateVerificationCode`, `issueCertificate`, `checkAndAwardMilestoneCertificates`; they had no caller). Step 2 is not done. **On 2026-12-19 step 2 followed for the Tier 8 rule alone, on the server (S6, 7.11).**
 
 ---
 
@@ -986,11 +987,15 @@ Also in the file: the three rules on `practice_assignments` under the names the 
 
 **Not verified.** A fresh build from the folder was not run: there is no local Supabase stack on this machine. That the chain now ends as live is was read from the files, by script and by hand. The first real proof is the next preview branch or the next fresh environment.
 
+**Corrected on 2026-12-19, while building S6 (7.9).** Two things on `subscriptions` were missed here. The column `metadata` is written by the Edge Function `manage-student-account`, so "nothing uses those columns" was true of the client only; and live held a check that no file writes, `subscriptions_plan_check`, which the comparison listed and which was dismissed as a tool artefact. Both are written down by `20261219221000`. What this section says about rules, function bodies and triggers stands.
+
 ---
 
 ## 7. Phase S6 — Hygiene
 
 **Findings:** M10, N8, the low items of the audit. **Branch:** `refactor/audit-s6-hygiene`, or one PR per item. Behaviour-neutral apart from 7.1.
+
+**Scope on 2026-12-19.** The owner added seven items to this phase: the two unique indexes and the duel minimum (7.7), and five decisions that were parked in section 10: school accounts (7.8), premium (7.9), `canManageUsers` (7.10), awarding certificates (7.11) and one invitation run end to end (7.12). Each of 7.8 to 7.12 states what is true today, the options, a recommendation and what is needed from the owner. The options are not chosen yet.
 
 ### 7.1 M10 — replace `exceljs`
 
@@ -1004,6 +1009,17 @@ Consumers: `src/components/school/SchoolBulkStudentDialog.tsx` (template downloa
 
 **Acceptance:** `npm audit --omit=dev` reports 0 critical and 0 high; the bulk dialog chunk is under 300 kB; `bulkStudentIngestion.test.ts` passes unchanged; a real `.xlsx` and `.csv` upload succeed on staging.
 
+**As built (2026-12-19) and committed.**
+
+1. **Chosen: `read-excel-file` 9.3.30 and `write-excel-file` 4.1.21**, both under the MIT licence, 45 packages between them. `npm audit --omit=dev` now reports **0 advisories of any kind**; on the committed lockfile it reported 8, 2 of them high, through `exceljs` and `unzipper`. The lockfile changed by the swap only: 168 entries went, 28 came, and 11 moved to the version the new libraries need.
+2. **The layer, `src/components/school/bulkRosterExcel.ts`, keeps its three names.** The reader gives plain values, so `excelCellToString` is four lines: nothing, a date, `String`. The writer puts the headers in the first row and one record in each row after it, with the same column widths. Two messages are new and plain, because the dialog shows whatever this layer throws and the reader's own errors are not for a school: "This file is not an Excel (.xlsx) workbook. Save it as .xlsx or .csv, then try again." and "The Excel workbook could not be read. Save it as .xlsx or .csv, then try again." A corrupt file used to show `exceljs`'s "Can't find end of central directory : is this a zip file ?".
+3. **Three differences from `exceljs`, known and kept.** A cell of spaces only reads as empty; it read as spaces, and the validation trims either way. A workbook with no worksheet makes this reader fail inside itself, so it gets the second message and not "The Excel workbook contains no worksheets."; that branch stays in the code, but this reader does not reach it. A formula without a saved result and a formula in error read as empty, as before.
+4. **Tests: `bulkStudentIngestion.test.ts`, 12 cases, was 8.** The validation cases are unchanged, byte for byte. **One case is not unchanged, against the acceptance above:** it fed `exceljs`'s cell objects to `excelCellToString`, which no longer takes them; it now feeds what this reader gives. Four cases were added. Two of them read real files kept in `__tests__/fixtures/` (made-up students; the `README.md` there says how they were made): the template as `exceljs` wrote it, with a row of every kind of cell after the sample rows, and the same table saved by LibreOffice Calc. The last gives the reader bytes that are not a workbook.
+5. **Build:** the `SchoolBulkStudentDialog` chunk is 154 kB, 43 kB gzipped, from 966 kB.
+6. **In a real browser, before the merge.** The in-app browser on a local server of this branch, signed in as the school test account; the step that creates accounts was not taken. The template built in the browser by the new writer is a valid workbook: `exceljs` opens it to one sheet with the right name and widths. Given back to the dialog, it parses to 4 rows, all ready. The `exceljs` file parses to 7: 6 ready, the date row refused for a short password, the empty row skipped. The LibreOffice file parses to 6, all ready. The same rows pasted as CSV parse to 6. CSV bytes named `.xlsx` give the plain sentence, and the dialog stays on the upload step. The account was signed out afterwards.
+
+**Not done: the last clause of the acceptance.** A real upload on staging, after the merge. It is the same code as was run here, and it goes on to create the accounts.
+
 ### 7.2 Images
 
 | File | Size |
@@ -1016,11 +1032,27 @@ Consumers: `src/components/school/SchoolBulkStudentDialog.tsx` (template downloa
 
 Resize each to the largest size it is displayed at and export WebP. `public/og-image.png` is fetched by link previews: keep it under 300 kB, at the same URL and dimensions.
 
+**As built (2026-12-20) and committed.**
+
+1. **Five photographs are WebP now, at quality 80: the three above and `pic8.png` and `pic9.png`,** which sit in the same feature cards and were 316 kB and 942 kB. Together they went from 7,077 kB to 388 kB. Against the originals the mean difference is about 1 level in 255. The imports in `Hero.tsx` and `Features.tsx` name the `.webp` files; the five PNGs are removed.
+2. **None was made smaller in pixels.** The largest each is shown is on a tablet, where its column spans most of the page's 1,280-pixel container: about 700 to 950 CSS pixels, 1,400 to 1,900 at a two-fold density. The sources are 1,280 to 1,536 wide.
+3. **`src/assets/logo-light-0.png` is removed.** It was `public/og-image.png` byte for byte, and nothing imported it.
+4. **`public/og-image.png` is 250 kB, at the same URL and 1,344 by 768.** It stays a PNG, because link-preview crawlers do not all read WebP. Its alpha channel was opaque everywhere, and the picture holds 16,511 colours: a soft shading over the background. It is saved now as a PNG with a palette of 32 colours and no dithering (Pillow: `quantize(colors=32, method=MEDIANCUT, dither=NONE)`, then `optimize=True`); 256 colours still gave 662 kB. 1.8 per cent of its channel values moved by more than 8 levels, on the logo's edges. Seen beside the original, it is the same picture. The file as it was is in git, and a copy is in `~/.cache/eclat-audit/out/og-image-original.png`.
+5. **Looked at.** The built site, served locally: all five WebP files decode at their full size, and the preview image is served as `image/png`, 256,388 bytes.
+
+**Found here, parked in section 10 (items 20 and 21):** the preview image has a transparency checkerboard drawn into its pixels, and the two meta tags that name it use a relative address.
+
 ### 7.3 Dead code
 
 - SQL functions with no caller in `src` or `supabase/functions` — the grep in 5.5 gives the list. Drop them in one migration, with each definition pasted into `-- ROLLBACK:`.
 - 16 unused shadcn components under `src/components/ui`. Confirm each with `grep -rn "components/ui/<Name>" src` before deleting it.
 - The route table in `README.md` is stale.
+
+**As built (2026-12-20) and committed.**
+
+- **Thirteen unused components under `src/components/ui` are removed, not sixteen:** `aspect-ratio`, `breadcrumb`, `carousel`, `collapsible`, `command`, `context-menu`, `drawer`, `hover-card`, `input-otp`, `menubar`, `navigation-menu`, `resizable` and `toggle-group`. Each was searched for by name in every source file of `src` and `supabase`, by every import style, before it was deleted. Type check, lint (two warnings fewer) and the text check are clean after it. Thirty-six files remain in the folder.
+- **The route table in `README.md` now says what `src/App.tsx` does.** It named `/auth` as the way in for students and parents (that page is a sign-up that sends them on), `/dashboard` and `/parent` as their portals (they are `/dashboard/student` and `/dashboard/parent`), and `/school/login` (it is `/school-login`). One sentence under the table names the role-selection page and the two sign-up pages.
+- **The SQL functions with no caller are not touched.** Dropping them is the owner's decision (section 10, put on 2026-12-19).
 
 ### 7.4 Platform lint (N8)
 
@@ -1034,6 +1066,137 @@ Add a job that type-checks the Edge Functions (`deno check supabase/functions/*/
 ### 7.6 Duplicate notification
 
 The audit noted a duplicate notification on quiz completion. Reproduce it first and change nothing if it does not reproduce.
+
+**Result (2026-12-20): not reproduced, and nothing changed.**
+
+- **Where a second one could come from.** Completing a quiz writes one notification: "Practice Completed" to the parent, for an assignment, and only from `complete-quiz-session`. No trigger on live writes one for a completed quiz. The client can ask for the completion twice: `QuizPage.tsx` saves the results when the last answer is graded, and again when the timer runs out, and nothing on the page stops the second. And a duel's turn is sent in by `submit_duel_turn`, which notifies both players when it resolves the duel.
+- **What the server does with a second ask.** `finalize_quiz_session` (S4) claims the session, so the second ask is refused with `SESSION_ALREADY_COMPLETED` and the Edge Function stops before its notification. `submit_duel_turn` returns the stored state when the caller's turn is already recorded, without awarding or notifying again.
+- **On live, `s6-notif-check.mjs`, 5 of 5.** The test parent's open assignment for test child 2 was answered, and the completion was asked for three times at once and once more after: one HTTP 200, three HTTP 409; one result row; the assignment completed; and exactly one new "Practice Completed" for the parent (8 before, 9 after).
+- **One thing seen while reading, parked in section 10 (item 23).** The guard in `submit_duel_turn` reads the challenge and updates it in two steps, so two calls in the same instant could both pass it. The client does not send two in the same instant, as far as its code shows.
+
+### 7.7 The S6 migration: two additions the owner approved on 2026-12-19
+
+Both go into the S6 migration, with the functions of 7.3 and before the step of 7.4. Each is rehearsed on live in a block that rolls back before it is applied.
+
+**1. Two unique indexes (N18, section 10.16).** The May file meant to create them, live never got them, and S5 made the files follow live. Now they go on live, with the May text:
+
+```sql
+CREATE UNIQUE INDEX idx_subscriptions_one_active_per_student
+  ON public.subscriptions (student_id)
+  WHERE status = 'active';
+
+CREATE UNIQUE INDEX idx_profiles_username_lower_unique
+  ON public.profiles (lower(username))
+  WHERE username IS NOT NULL;
+```
+
+- The first: one active subscription per student. `subscriptions` has no rows. Its only writer is `upgrade-premium` in `manage-student-account` (`index.ts:209-271`), which looks for an active subscription and updates that one or inserts a new one, so it agrees with the rule. Two upgrades at the same moment would make the second fail instead of giving a second active row.
+- The second: no two usernames that differ only in case. `edit-username` in the same function lower-cases the name and looks for an exact match (`index.ts:166-184`), so the app already works this way. The index closes the gap between the check and the write.
+
+**A correction.** The S5 report, section 10.16 and the N18 row below said that live holds one pair of profiles whose usernames differ only in case. That was wrong. The query that produced it grouped the 28 profiles without a username into one. Counted again on 2026-12-19 with `username IS NOT NULL`: no pair. Nothing has to be settled first.
+
+**Verify:** both indexes exist and are valid; in the rehearsal, a second active subscription for one student and a second username equal to another ignoring case are refused with `23505`. **Rollback:** `DROP INDEX` for each.
+
+**2. A duel lasts at least thirty seconds (section 10.17).** One line in `create_arena_challenge`: `COALESCE(p_max_time_seconds, 120)` becomes `GREATEST(30, COALESCE(p_max_time_seconds, 120))`, as the files had it. The function is rebuilt from the live body by that one replacement, with `CREATE OR REPLACE` (rule 2 of section 0.2) and the old text in the ROLLBACK block. One place covers every path: the client offers 2, 3 or 5 minutes (`src/components/duel/QuickDuelDialog.tsx:37-41`), `start_instant_duel` hands its own `p_max_time_seconds` to this function, and a rematch copies the old value.
+
+**Verify:** in the rehearsal, the test child asks for a duel of 5 seconds and the row holds 30; 120 stays 120. The grants of the function are as before.
+
+**As built, 2026-12-19.** `20261219221000_unique_indexes_duel_minimum_premium_column.sql`, applied at 22:14 UTC by the route of section 8, step 7, and recorded. It holds both indexes, the one line in `create_arena_challenge`, and the two things on `subscriptions` that 7.9 needed. No client change.
+
+- **Rehearsal** (`rehearsal-s6a.tpl.sql`), rolled back: 22 of 22, twice. Before the file: two active subscriptions for one student are accepted, and so is a username equal to another's ignoring case; a duel of 5 seconds is stored with 5. After: all three are refused or corrected; the premium row the Edge Function writes is accepted; a second active subscription for a student is refused with `23505`; a duel of 5 seconds is stored with 30, 120 stays 120, no time given is 120, and the instant duel with 10 seconds is stored with 30. The catalog differs in seven lines and no other: the old function line and the old plan check gone, the new function line, two indexes, one column and the new check added. The function's grants, setting, owner and kind are as they were.
+- **Through the public API** (`s6a-api-check.mjs`): the test parent calls `upgrade-premium` for a child as the dialog does: HTTP 200, the child is premium, one active subscription with the plan and the note the function writes; a second call extends the same row. A duel asked with 5 seconds through the API is stored with 30.
+- **The test accounts are as they were:** the subscription, the premium flag, the duel and its notification were removed afterwards by one statement.
+- ROLLBACK is in the file: drop the two indexes, drop the column, the check with two values, the old function.
+
+### 7.8 School accounts: who may become a school (M1)
+
+**Today.** Anybody who signs up as a school gets the `school` role and a `schools` row at once, and nobody checks (`supabase/functions/provision-user/index.ts:103-141`, called from `src/pages/auth/SchoolSignUpPage.tsx:65`). A school can then link any student who is not linked yet, by the student's link code (`link_student_to_school`: "Only schools can link students"), and from then on reads that student's results and profile. The link is the school's act. Live has 2 schools and no column that says whether a school was checked.
+
+**Options.**
+
+- **A. Keep** it as it is.
+- **B. A new school waits for an admin.** `provision-user` creates the row unapproved. The school's dashboard says so and offers nothing else until an admin approves. `link_student_to_school` refuses an unapproved school, and so does every rule that lets a school read its students. Admins with `canManageUsers` get a list of schools waiting, with approve and refuse. The 2 schools on live are approved in the migration.
+
+**Recommendation: B.** It is the fix for the finding. The cost is that a real school waits until somebody looks. It touches a migration (a column, rules, two functions), `provision-user` (a deploy), the school dashboard, the page after sign-up, one admin screen and tests. About a day and a half.
+
+**Decided by the owner on 2026-12-19: A, keep.** Nothing is built. The finding stays as it is, by choice: anybody can become a school, and can then link a student who is not linked yet, by that student's link code.
+
+### 7.9 Premium without payment (M5)
+
+**Today, as read on 2026-12-19 (N19).** The parent's "payment" is a button that waits 1.5 seconds and calls `upgrade-premium` (`src/components/parent/DummyPaymentModal.tsx:36-46`; it opens from `MyChildren.tsx:331`, `ParentDashboard.tsx:582` and `SubscriptionsPage.tsx:324`). That action looks for an active subscription and writes one (`supabase/functions/manage-student-account/index.ts:209-271`). **It writes `subscriptions.metadata`, and live has no such column.** The files have it; live never did, and S5 made the files follow live. The deployed function equals the repository's (md5 `197ac084…`). So, by reading, the write must fail and the parent sees "Payment failed. Please try again." **It was not run**, because a run that succeeded would make a child premium. `subscriptions` has no rows, which fits.
+
+So today nobody can get premium, by accident. There are 0 subscriptions on live.
+
+**Options.**
+
+- **A. Switch the dummy payment off until a real one exists.** The three places that open the dialog offer nothing, or "Coming soon". `upgrade-premium` stays in the Edge Function but refuses unless a secret, `PREMIUM_SALES_ENABLED`, is `true`.
+- **B. Keep it and repair it**, so that a parent can make a child premium without paying, on purpose.
+
+**Recommendation: A.** The safer of the two states is the one live is in; A makes it deliberate and stops showing a button that cannot work. It touches three client files and their tests, one check in the Edge Function (a deploy) and one secret. Half a day.
+
+**Decided by the owner on 2026-12-19: B.** "For now, we want all parents to enjoy premium benefits until we choose to end the offer." To end the offer later is option A, built then.
+
+**As built (2026-12-19, `20261219221000`).** No new version of the function: two things were missing on live, and both are in the migration.
+
+- `subscriptions.metadata`, `jsonb NOT NULL DEFAULT '{}'`, as `20260526090000` defined it. The Edge Function writes it. S5 had dropped the column from the end of the chain because "nothing uses it"; that check had covered the client and not the Edge Functions.
+- **The check on `plan`.** Live allowed `standard` and `premium` only. It was made outside the files and is in none of them, and S5's comparison listed it ("subscriptions: checks, files 1; live 2") and it was dismissed as a tool artefact without being looked at. The Edge Function writes `premium_annual`. The check now allows all three, and is written down. Nothing reads the value: the client types it as a string and shows it.
+
+The rehearsal found the second one: with the column alone the row was still refused. **Verified through the public API:** the test parent's `upgrade-premium` answers 200 and the child is premium (7.7). So a parent can now make a child premium without paying, on purpose, until the owner ends the offer. To end it: option A, a secret that makes `upgrade-premium` refuse, plus the three places that open the dialog.
+
+**Lesson for the drift check:** compare the columns the Edge Functions write, and look at every line the tool lists before calling it an artefact.
+
+**Needed from the owner:** A or B.
+
+### 7.10 `canManageUsers` in the database
+
+**Today.** The flag hides one menu item, "Platform Users" (`src/components/AdminLayout.tsx:88-92`, `src/App.tsx:228-231`). The page behind it reads `profiles`, `students`, `parents` and `schools` and writes nothing (`src/pages/PlatformUsersPage.tsx:73-202`). In the database, every active admin can read all four tables whatever flags they hold: "Admins can view all profiles", "… students", "… parents", "… schools" and "… user_roles" check only that the caller is an active admin. So an admin whose only flag is `canManageQuestions` can read every profile's e-mail and every school's contact address through the API.
+
+**Why it is not one line.** The same tables feed the other admin screens: analytics, reports, the dashboard, settings, the admin list and the flag dialog (`AdminAnalyticsPage`, `AdminReportsPage`, `AdminDashboard`, `AdminSettingsPage`, `AdminUsersPage`, `QuizFlagDialog` all read them). A rule that asks for `canManageUsers` would blank those screens for every admin who holds another flag and not this one.
+
+**Options.**
+
+- **A. Enforce it, and give the other screens what they need another way.** The five admin read rules ask for `has_permission('canManageUsers')`. The screens that need counts get them from one function that checks `canViewAnalytics`. The flag dialog gets its names from `get_admin_display_names`, which then checks `canManageQuestions`. The admin list is for super admins already. About two days: a migration, two functions, about five client pages, tests, and a client release. No Edge Function changes.
+- **B. Accept it and write it down.** The flag stays a menu guard, and every active admin may read the four tables.
+
+**Recommendation: A**, in this phase, if an admin account is available to try it with. Otherwise B, recorded here.
+
+**Decided by the owner on 2026-12-19: A, enforce it.** An admin test account was given for it. Its flags may be switched for the test, and it is to be put back exactly as it was afterwards. The address is in the handoff file, not here.
+
+**As built (2026-12-19), in three parts, because the client and the rules depend on each other.**
+
+1. **Four functions, applied: `20261219225000_admin_people_data_functions.sql`.** `get_admin_people_counts()` for any active admin; `get_admin_students_export()` and `get_admin_quiz_results_export()` for `canViewAnalytics`; `get_admin_flag_people(p_flag_ids uuid[])` for `canManageFlags`. Each returns only the columns its screen showed before, is `SECURITY DEFINER` with a pinned search path, raises `42501` without its flag, and is closed to visitors. Rehearsal `rehearsal-s6b.tpl.sql`, 12 of 12 twice: the data equals what the pages' queries held, row for row (21 students, the newest 1000 results, one row per flag), and each flag opens only its own function. `s6b-api-check.mjs`: as the admin test account all four answer 200 (counts 21, 16, 2; 132 results; 5 rows for 5 flags); a parent and a visitor get 403 and 401.
+2. **The client, committed.** `src/services/adminPeople.ts` calls the functions; 9 tests. The dashboard and the analytics page read their counts through it; the reports page reads both exports through it; the flag reports page reads who flagged and who resolved through it. `types.ts` regenerated. Type check clean.
+3. **The five rules, prepared and NOT applied:** `~/.cache/eclat-audit/prepared/20261219230000_admin_people_rules_need_can_manage_users.sql`. "Admins can view all profiles", "… students", "… parents", "… schools" and "… user_roles" ask for `has_permission('canManageUsers')`, `TO authenticated` (a visitor may not run `has_permission`, and never passed the old rule). Rehearsal `rehearsal-s6c.tpl.sql`, 8 of 8 twice, the test admin's flags switched inside the block only and put back by the rollback: with other flags and not this one an admin reads nobody but themselves (their own profile and roles), and the four functions still answer; with the flag all five tables answer; a super admin, a parent, a child and a visitor are where they were.
+
+**When part 3 is applied.** Only once both sites serve the client of part 2. The old client reads the tables: the one admin on live who holds other flags and not this one would see empty counts on the dashboard, and no names in the exports and on the flag reports, until then. On the day: copy the file into `supabase/migrations/` under the time of applying, rehearse it once more, apply by the route of section 8, step 7, then run the checks with the admin account. Until then `canManageUsers` is a menu guard still.
+
+### 7.11 Awarding certificates (N6, option B)
+
+**Today.** Nothing issues a certificate (4.4, option A). `issue_certificate(uuid, text, text, text, jsonb)` is on live, for the service role only, and nothing calls it. The gamification engines hold no rule for a certificate. The rule that existed sat in the browser and was removed in S3. It had three distinctions (`src/services/gamification/certificateService.ts`, before `20261213072137`): Tier 8, "Certificate of National League Championship"; "Distinction in Core Mathematical & English Mastery"; "Order of Éclat: Platform Legend".
+
+**What it takes.** A rule on the server, then the call. After `finalize_quiz_session` succeeds, `complete-quiz-session` checks the rule for the student who finished and calls `issue_certificate` with the service client. The function keeps the first certificate per student and title. Then the deploy of `complete-quiz-session`.
+
+**Recommendation:** start with one rule, Tier 8. It is exact, the league tier after the quiz, and one student is there already: that student would receive the certificate at their next quiz. The other two need a definition of "mastery" and of "legend" that the code does not hold; they can follow later.
+
+**Decided by the owner on 2026-12-19: proceed with the Tier 8 rule**, the deploy of `complete-quiz-session` included. Half a day, tests included.
+
+**As built (2026-12-19), and deployed.**
+
+1. **The rule: `supabase/functions/_shared/gamification/certificateEngine.ts`.** `evaluateCertificatesToAward({ leagueTier })` returns the championship certificate for tier 8, and nothing below tier 8 or for a tier it cannot read. The type, the title, the description and the honorary rank are the old browser rule's, word for word. It reads nothing and writes nothing. The client re-exports it as `src/services/gamification/certificateEngine.ts`, with 5 tests.
+2. **The call: `complete-quiz-session/index.ts`.** After the transaction and the notification, in a block of its own: the tier is the one on the gamification row the function read at the start (a session never moves a tier; the Sunday job `weekly-league-reset` does), the certificates the student holds under those titles are read, then `issue_certificate` is called with the service client for each. The outcome gains `certificatesAwarded`: the ones this call issued, not a certificate held already. A failure is logged and the quiz stays complete, and the student gets the certificate at the next session. The metadata carries the name, the school ("National Scholar" for a student without one), the year and the rank, because a certificate is a snapshot. The client needed no change for this.
+3. **Tests.** Offline, in `s6-certificate-harness/`: the real function file run in Deno against a stand-in for Auth and PostgREST. 19 of 19 on the new file; 15 fail on the committed one. Covered with it: a refused `issue_certificate`, a failed read, a certificate held already, tiers 1, 5 and 7, no tier at all, and the refusals that must not change. `deno check`: the same 6 errors before and after, all older and all in the ledger entries (7.5), none in the new block.
+4. **Deployed as version 7 at 22:57 UTC**, `npx supabase functions deploy complete-quiz-session --use-api --yes`, without `--no-verify-jwt` because the function's entry in `supabase/config.toml` says `verify_jwt = true`. The gateway refused a call without a token before the deploy and after it. The eleven files read back equal the working tree. Version 6 as it was on live is kept in `out/edge-fn-complete-quiz-session-before/`; to undo, deploy its `index.ts` again (it is the committed file). A certificate already issued stays.
+5. **On live, `s6-cert-check.mjs`, 23 of 23.** The only student in tier 8 is one of the test children. A session finished as the tier 5 child: nothing awarded, no row. A session finished as the tier 8 child: the certificate is in the outcome and in the child's own list, type `league_champion`, the title as the rule says, a code of the shape `ECLAT-XXXX-XXXX`, the four metadata fields and no other; the parent reads it; a visitor can neither list nor issue; the public lookup answers with the eight fields, for the code in small letters too; another child reads nothing; a second session awards nothing and leaves one row. Neither child's streak moved. The row the check created was deleted afterwards: the table holds 0 rows again, and that child receives the certificate at the next session it finishes.
+
+**Not covered.** The road into tier 8: the Sunday job moves students by their rank, and no student was moved for this check. The two other rules, double subject mastery and the platform legend, are not built; the student's progress page still names them.
+
+### 7.12 One invitation, from the dialog to the first sign-in (M6)
+
+**Today.** Every step of the invitation is verified on its own (4.0, 4.1). The whole path has never been run, because it needs a super admin and a mailbox that can be opened.
+
+**What it takes.** A super admin creates an invitation in `AddAdminDialog`. The invited address gets the mail. The link is opened signed out. The new admin sets a name and a password and signs in. Their flags are what the invitation said.
+
+**Decided by the owner on 2026-12-19: they run it themselves.** What to look for: the mail arrives; the link opens signed out; the first sign-in works; the new admin's flags are what the invitation said.
 
 ---
 
@@ -1088,22 +1251,28 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 ## 10. Parked decisions — surface, do not act
 
 1. **Leaderboard (M4). Decided on 2026-12-19 and applied:** the leaderboard stays public, the name is shortened in the database, and a visitor gets no id and no photo link (5.3, `20261219173305`). The plan had `get_public_leaderboard` closed to visitors in S4. That was not done: the public home page and `/leaderboard` show the leaderboard to visitors, so closing it blanks the home page until a client change is released. Signing in first would protect little, since anybody can sign up as a parent or a school. **Still open, for the owner:** a signed-in user receives the id and the photo link of every student on the boards, and 3 students have a photo. Dropping both for every caller needs a small client change: the function would say which row is the signed-in student's, and the client would mark "(You)" from that flag instead of from the id. Recommended. Say if it should be built.
-2. **Self-service school accounts (M1).** `provision-user` (deployed v75) gives any user the `school` role and a `schools` row. Options: keep; or mark new schools pending until an admin approves, and hide pending schools from students.
-3. **Premium without payment (M5).** `src/components/parent/DummyPaymentModal.tsx:44` calls `upgrade-premium` (`manage-student-account/index.ts:209`). Options: disable behind a secret that defaults to off; or keep until payments exist.
+2. **Self-service school accounts (M1).** `provision-user` (deployed v75) gives any user the `school` role and a `schools` row. Options: keep; or mark new schools pending until an admin approves, and hide pending schools from students. **Moved into S6 on 2026-12-19 (7.8). Decided the same day: keep (A). Nothing built.**
+3. **Premium without payment (M5).** `src/components/parent/DummyPaymentModal.tsx:44` calls `upgrade-premium` (`manage-student-account/index.ts:209`). Options: disable behind a secret that defaults to off; or keep until payments exist. **Moved into S6 on 2026-12-19 (7.9). Decided the same day: repair it (B), so that every parent can make a child premium without paying until the owner ends the offer.** Found that day: on live the call cannot succeed, it writes a column that is not there (N19).
 4. **Immediate feedback in daily challenge and duels.** After S2 the feedback can no longer be used to change an answer. If product also wants the correct answer withheld until the end, the key is already returned at completion (`complete-quiz-session/index.ts:438-459`); it is a small change to `submit_quiz_answer`.
 5. **Migration history.** Record the 13 hand-applied files with `npx supabase migration repair --status applied <version>`, and apply future migrations with `npx supabase db push` so the history stays true. `repair` writes to the history table; confirm the list before running it. State on 2026-12-13: `20261213021600` (S0) is applied and not recorded; `20261213034444` (S1) is applied and recorded. State on 2026-12-19, after release 3: 86 of 100 files are recorded; the 13 old ones and S0's are applied and not recorded. **Done on 2026-12-19, before the S5 file (6.5):** 16 rows added, by one `INSERT … ON CONFLICT DO NOTHING` and not by `migration repair`, so that each row could carry the file's name. Every file in the folder now has a row of its own version; 103 rows for 101 files. Two rows are left under other version strings, `20261012175744` and `20261017172745`: they record the same two files, applied once under another stamp. `npx supabase migration repair --status reverted 20261012175744 20261017172745` would remove them. They were left, because deleting a history row was not part of the decision. Future migrations: the apply route of §8, step 7, writes the row in the same transaction as the file.
 6. **Audit tooling in the repo.** Commit the index and diff scripts under `scripts/audit/` and run the drift check from CI, or keep them as a local tool.
 7. **`http://localhost:5173/**` and `http://localhost:8080/**`** are in the shared project's redirect list. They are needed for local development against this project. Low risk; leave unless you can move development to a preview branch.
-8. **`canManageUsers`** is not enforced in the database. Enforcing it touches user and role management; needs its own design.
+8. **`canManageUsers`** is not enforced in the database. Enforcing it touches user and role management; needs its own design. **Moved into S6 on 2026-12-19 (7.10), with the design and its two options. Decided the same day: enforce it (A).**
 9. **One attempt per assignment (M12, 3.5). Decided on 2026-12-13: applied.** An assignment is started only by the student it was given to and only while it is open.
 10. **What an assignment contains (M13, 3.5). Decided on 2026-12-13, both halves.** The database picks the questions when an assignment starts (3.5). For the time limit the owner chose to keep the score and record the truth: `finalize_quiz_session` stores the whole minutes from the start of the attempt to the hand-in, rounded up and never fewer than one, and nothing is refused. Applied as `20261213084330` (5.8). The options were: leave it; record the truth (built); refuse what is late, which would have cost a child whose phone sleeps the rest of the attempt.
 11. **Parents' view of results (N10, N11). N10 and N14 are applied** (2026-12-13, `20261213070538`). **N11 is applied too** (2026-12-19, `20261219195800`, 6.5): parents read the streak rows of their own children. **Closed.**
-12. **Certificates (N6, 4.4). A was applied on 2026-12-13,** as the default, since nothing issues a certificate: a student can no longer issue one and the public can no longer list them. **Open: B**, awarding. It needs `complete-quiz-session` to call `issue_certificate` after `finalize_quiz_session`, which exists for the service role, and its deploy. One student is in league tier 8 and would receive a certificate at the next quiz. Say if A was not the choice.
-13. **An invitation from the dialog to the first sign-in (M6, 4.1).** Every step is verified on its own. The whole path has not been run: it needs a super admin and a mailbox you control.
+12. **Certificates (N6, 4.4). A was applied on 2026-12-13,** as the default, since nothing issues a certificate: a student can no longer issue one and the public can no longer list them. **Open: B**, awarding. It needs `complete-quiz-session` to call `issue_certificate` after `finalize_quiz_session`, which exists for the service role, and its deploy. One student is in league tier 8 and would receive a certificate at the next quiz. Say if A was not the choice. **B moved into S6 on 2026-12-19 (7.11). Decided the same day: start with the Tier 8 rule alone, the deploy of `complete-quiz-session` included. Done the same day: built, tested, deployed as version 7 and tried on live. The two other rules stay open.**
+13. **An invitation from the dialog to the first sign-in (M6, 4.1).** Every step is verified on its own. The whole path has not been run: it needs a super admin and a mailbox you control. **Moved into S6 on 2026-12-19 (7.12). Decided the same day: the owner runs it.**
 14. **A student can write to their own assignments by hand (N16). Decided on 2026-12-19: close it with release 3 of M2.** Through the table, a student can set their own assignment's status to `completed` with no quiz session. It then has no score, no report and no time, and it can no longer be attempted (3.5). Nothing in the client writes that status; the old flow did. **Wider than first written:** the same rule lets a student write the score, the completion time, the minutes taken and the report, which is the part of M2 that release 1 left open. This was seen on 2026-12-19, in the rehearsal of release 3. **The first recommendation here was to change `enforce_practice_assignment_rules` so that a student may only set `in_progress`. That is withdrawn:** it would leave every other column writable. The file that closes both is release 3 (3.4). It was applied on 2026-12-19, once both sites served the new client. **Closed.**
 15. **GraphQL (N17).** The platform lists 40 tables as visible to a visitor and 42 to any signed-in user through the GraphQL endpoint, because those roles hold `SELECT` on them. Row-level security still hides the rows. Nothing in the client or in the Edge Functions uses GraphQL. **Checked against the endpoint on 2026-12-19, read-only:** a visitor can name 38 tables and their columns; rows come back from one table only, `subjects`, which is public by design; 27 tables are refused by the database and 10 answer with no rows. In the day of request logs the project keeps there was no call to GraphQL. **Recommended: switch the GraphQL API off** in the project's API settings, unless a tool outside this repository uses it. The owner's to do; it cannot be done from here. The other option, revoking `SELECT` from `anon` on those tables, changes grants on 40 tables for a name list.
-16. **Two unique indexes of `20260526090000` are not on live (N18; found on 2026-12-19 while building S5).** The files would create `idx_subscriptions_one_active_per_student`, one active subscription per student, and `idx_profiles_username_lower_unique`, no two usernames that differ only in case. Live has neither, and nothing says whether they were left out on purpose. For now the files follow live (6.5), as for the columns. **Live holds one pair of profile rows whose usernames differ only in case, among 53**, so the second could not be created as things are. Whose rows they are was not read. The first could be created today: `subscriptions` has no rows. Options: leave both; or add the subscription guard now, and the username one once the pair is settled. The seven plain indexes of the same file are of no weight at 32 assignments and 53 profiles; they can wait for the day the tables grow.
-17. **A duel of any length (found on 2026-12-19 while building S5).** The `create_arena_challenge` of the files (`20261012090100`) gives every duel at least thirty seconds: `GREATEST(30, COALESCE(p_max_time_seconds, 120))`. The one on live takes whatever the caller sends. Live's body was written into the files as it is, because the file's version changes four other things (6.5). If the minimum is wanted it is one line in a new file. Recommended: yes, with the next migration that touches duels.
+16. **Two unique indexes of `20260526090000` are not on live (N18; found on 2026-12-19 while building S5).** The files would create `idx_subscriptions_one_active_per_student`, one active subscription per student, and `idx_profiles_username_lower_unique`, no two usernames that differ only in case. Live has neither, and nothing says whether they were left out on purpose. For now the files follow live (6.5), as for the columns. **Corrected later on 2026-12-19: live holds no such pair.** The first report said it held one, among 53 profiles. That count had grouped the 28 profiles without a username into one; counted with `username IS NOT NULL`, there is none. So both indexes can be created as things are. **Decided on 2026-12-19, and done the same day: `20261219221000` (7.7).** The seven plain indexes of the same file are of no weight at 32 assignments and 53 profiles; they can wait for the day the tables grow.
+17. **A duel of any length (found on 2026-12-19 while building S5).** The `create_arena_challenge` of the files (`20261012090100`) gives every duel at least thirty seconds: `GREATEST(30, COALESCE(p_max_time_seconds, 120))`. The one on live takes whatever the caller sends. Live's body was written into the files as it is, because the file's version changes four other things (6.5). If the minimum is wanted it is one line in a new file. Recommended: yes, with the next migration that touches duels. **Decided on 2026-12-19, and done the same day: `20261219221000` (7.7).**
+18. **The development tools (found on 2026-12-19, in 7.1).** `npm audit` with development dependencies lists 8 advisories, 3 critical: `vite` 5.4.21 (nine advisories; what each of them covers was not read for this plan), `vitest` 2.1.9 and `tinypool` 1.1.1, with `esbuild`, `vite-node`, `@vitest/mocker`, `@tailwindcss/typography` and `postcss-selector-parser` moderate. None of them is in what the site ships. The fixes npm names are major upgrades (`vite` 8, `vitest` 5), which is its own piece of work with its own tests. **Recommendation:** a separate branch after S6, starting with `vitest` and `tinypool`.
+19. **The bulk import dialog says `.xls` is accepted (2026-12-19).** Its description and its drop zone say "Excel (.xlsx, .xls)", and the file picker offers `.xls`, while `parseRosterFile.ts` refuses a `.xls` with "Legacy .xls files are not supported." A school that picks an old workbook gets that sentence, which tells them what to do, so nothing is broken. **Recommendation:** drop `.xls` from the three places. Not changed in S6, because 7.1 was to swap the layer and nothing else.
+20. **The link-preview image has a checkerboard drawn into it (found on 2026-12-20, in 7.2).** `public/og-image.png` shows the logo on the grey and white squares that picture editors use to stand for transparency. Its alpha is opaque everywhere, so every link preview on WhatsApp, Facebook, X and LinkedIn shows those squares. It looks like an export of a transparent logo. **Recommendation:** the designer exports the logo on a plain background, white or the brand's navy, as a PNG of 1,200 by 630; that file would be about 20 kB. Not changed in S6: which background is the owner's and the designer's choice, so the picture was only made smaller, as it is.
+21. **The preview tags use a relative address (found on 2026-12-20, in 7.2).** `index.html` has `<meta property="og:image" content="/og-image.png">` and the same for `twitter:image`, and no `og:url`. Some crawlers resolve a relative address, some do not, and the guidelines ask for an absolute one. The site has two names, `www.eclatapp.xyz` and `eclatapp.com.ng`, so one address in `index.html` fits only one of them. **Recommendation:** leave it until the previews are tested on both names; what each network makes of it was not tried.
+22. **Packages that only the removed components used (2026-12-20, in 7.3).** With the thirteen components gone, nothing imports `cmdk`, `embla-carousel-react`, `input-otp`, `react-resizable-panels`, `vaul`, or the Radix packages for aspect-ratio, collapsible, context-menu, hover-card, menubar, navigation-menu and toggle-group. They are not in what the site ships, so they cost install time only. **Recommendation:** remove them in one commit of their own, so that a page that wants one of them back gets it from the component generator as before.
+23. **`submit_duel_turn` guards a turn in two steps (2026-12-20, in 7.6).** It reads the challenge, checks that the caller's score is empty, and later updates the row by id alone. Two calls in the same instant could both pass the check, and then both resolve the duel: points and notifications twice. The client sends one call per quiz, and a second is caught today because the first is through before it. **Recommendation:** make the update carry the condition (`AND challenger_score IS NULL`) and stop when it matches no row. One migration; rehearse it like the others.
 
 ---
 
@@ -1122,6 +1291,9 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 - S5 is applied (6.5). **A fresh build from the folder was not run:** there is no local Supabase stack on this machine. That the chain ends as live is was read from the files, by script and by hand; `sqlindex.mjs` cannot read `DO` blocks, `DROP COLUMN` or `ADD CONSTRAINT`, so what it lists there was checked by hand.
 - The new notification was seen through the API, as the bell's list reads it. Nobody has tapped it in a browser. A teacher's and a school's assignment were not made: only a parent's assignment and the service role's insert were run.
 - For the history repair, the two rows under other version strings were left in the table (§10.5).
-- Alternatives to `exceljs` were not evaluated.
+- Alternatives to `exceljs` were not evaluated when the plan was written. **They were on 2026-12-19 (7.1)**: `read-excel-file` with `write-excel-file` was chosen, and the files it reads were tried from three writers (`exceljs`, itself, LibreOffice Calc), not from Microsoft Excel or Google Sheets.
+- The development tools carry 8 advisories by `npm audit`, 3 of them critical (`vite` 5.4.21, `vitest` 2.1.9, `tinypool` 1.1.1). They were there before 7.1, they do not reach the shipped site, and they are parked in section 10, item 18.
 - Deployed source was read for `send-password-reset` and `provision-user` only. The other 12 Edge Functions were checked by JWT flag only.
 - Policy expressions were compared for the policies tied to findings; the rest were compared by name and command.
+- **S6, as built by 2026-12-20.** Not verified: a real upload of a roster on staging after the merge, which goes on to create the accounts (7.1); a workbook saved by Microsoft Excel or by Google Sheets in the new reader; what the link-preview networks make of the preview image and of its relative address (7.2); the admin pages in a browser, and the five rules of 7.10 on live, which are not applied until the client is released on both sites; the road into league tier 8, and a certificate on a student's screen (7.11); a duel's notifications by a real run (7.6 was read in the code of `submit_duel_turn` and run for an assignment only).
+- **S6, learned on the way.** One count in the plan was wrong: 7.3 said sixteen unused components, and thirteen were found on 2026-12-20. And the acceptance for 7.1 said the test file would pass unchanged; one of its cases had to change, and 7.1 says which. **This section was restored from the committed file on 2026-12-20, after a scripted edit had removed it from the working copy three times;** the lines of 7.1 were added again. Every line of it agreed with the committed file as far as it had been read.

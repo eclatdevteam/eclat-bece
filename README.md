@@ -156,11 +156,13 @@ This updates [`src/integrations/supabase/types.ts`](./src/integrations/supabase/
 
 | Role | Login Route | Primary Portal | Access Details |
 | :--- | :--- | :--- | :--- |
-| **Student** | `/auth` | `/dashboard` | Solves quizzes, duels peers, tracks XP, earns badges and scholarship points. |
-| **Parent** | `/auth` | `/parent` | Supervises linked children, reviews performance analytics, assigns targeted practice. |
-| **School Admin**| `/school/login` | `/dashboard/school` | Manages school classes, student rosters, exam allocations, and teacher accounts. |
+| **Student** | `/student-login` | `/dashboard/student` | Solves quizzes, duels peers, tracks XP, earns badges and scholarship points. |
+| **Parent** | `/parent-login` | `/dashboard/parent` | Supervises linked children, reviews performance analytics, assigns targeted practice. |
+| **School Admin**| `/school-login` | `/dashboard/school` | Manages school classes, student rosters, exam allocations, and teacher accounts. |
 | **Teacher** | `/teacher-login`| `/dashboard/teacher` | Enrolled by school; manages assigned class subjects, practice assignments, and student grades. |
 | **Platform Admin**| `/admin/login` | `/admin` | Manages question bank, platform analytics, school invitations, and competitions. |
+
+The routes are declared in `src/App.tsx`. `/auth/login/role-selection` is where a visitor picks a role; parents and schools sign up at `/parent-signup` and `/school-signup`.
 
 ---
 
