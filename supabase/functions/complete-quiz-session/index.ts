@@ -9,6 +9,7 @@ import { evaluateDailyStreak } from "../_shared/gamification/streakEngine.ts";
 import { evaluateDailyChallenge } from "../_shared/gamification/dailyChallengeEngine.ts";
 import { calculateStudentLevel } from "../_shared/gamification/levelEngine.ts";
 import { evaluateBadgesToUnlock } from "../_shared/gamification/badgeEngine.ts";
+import { evaluateCertificatesToAward } from "../_shared/gamification/certificateEngine.ts";
 import { corsHeaders, preflight } from "../_shared/cors.ts";
 
 import {
@@ -86,7 +87,7 @@ serve(async (req) => {
 
     const { data: student, error: studentErr } = await admin
       .from("students")
-      .select("id, user_id, class_year")
+      .select("id, user_id, class_year, school_id")
       .eq("id", session.student_id)
       .maybeSingle();
     if (studentErr || !student) {
@@ -433,6 +434,74 @@ serve(async (req) => {
       }
     }
 
+    // --- Certificates: best-effort, AFTER the transaction (non-critical) --
+    // The rule is the shared engine's. The league tier does not move during a
+    // session (only the weekly reset changes it), so the profile read above
+    // holds the tier the student ends with. issue_certificate is for the
+    // service role only and keeps the first certificate per student and title:
+    // of the ones it answers for, those issued by this call are listed.
+    const certificatesAwarded: Array<{ id: string; title: string }> = [];
+    const certificatesToAward = evaluateCertificatesToAward({
+      leagueTier: Number(profile?.current_league_tier || 1),
+    });
+    if (certificatesToAward.length > 0) {
+      try {
+        const { data: heldCertificates, error: heldErr } = await admin
+          .from("student_certificates")
+          .select("id")
+          .eq("student_id", student.id)
+          .in(
+            "title",
+            certificatesToAward.map((certificate) => certificate.title)
+          );
+        if (heldErr) throw heldErr;
+        const heldIds = new Set(
+          (heldCertificates ?? []).map((c: { id: string }) => c.id)
+        );
+
+        // What the certificate shows, as it stands on the day: a certificate is
+        // a snapshot, so the name and the school are written on it.
+        const { data: studentProfile, error: profileErr } = await admin
+          .from("profiles")
+          .select("full_name")
+          .eq("id", userId)
+          .maybeSingle();
+        if (profileErr) throw profileErr;
+        const { data: school, error: schoolErr } = student.school_id
+          ? await admin
+              .from("schools")
+              .select("school_name")
+              .eq("id", student.school_id)
+              .maybeSingle()
+          : { data: null, error: null };
+        if (schoolErr) throw schoolErr;
+
+        for (const certificate of certificatesToAward) {
+          const { data: certificateId, error: certificateErr } = await admin.rpc(
+            "issue_certificate",
+            {
+              p_student_id: student.id,
+              p_certificate_type: certificate.certificateType,
+              p_title: certificate.title,
+              p_description: certificate.description,
+              p_metadata: {
+                student_name: studentProfile?.full_name || null,
+                school_name: school?.school_name || "National Scholar",
+                academic_year: `${new Date().getFullYear()} Academic Year`,
+                honors_rank: certificate.honorsRank,
+              },
+            }
+          );
+          if (certificateErr) throw certificateErr;
+          if (certificateId && !heldIds.has(certificateId)) {
+            certificatesAwarded.push({ id: certificateId, title: certificate.title });
+          }
+        }
+      } catch (certificateErr) {
+        console.warn("Certificate issue failed (non-blocking):", certificateErr);
+      }
+    }
+
     // Per-question answer key so the client can build review snapshots without
     // ever having received the answers up front.
     const questionAnswerKey: Array<{ question_id: string; is_correct: boolean; correct_index: number | null }> = [];
@@ -474,6 +543,7 @@ serve(async (req) => {
         dailyChallengeOutcome,
         levelOutcome,
         unlockedBadges,
+        certificatesAwarded,
         questionAnswerKey,
       },
     });

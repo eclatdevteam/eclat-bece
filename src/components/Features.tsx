@@ -1,8 +1,8 @@
 import { BookOpen, Swords, Users, BarChart3 } from "lucide-react";
-import pic6 from "@/assets/pic6.png";
-import pic7 from "@/assets/pic7.png";
-import pic8 from "@/assets/pic8.png";
-import pic9 from "@/assets/pic9.png";
+import pic6 from "@/assets/pic6.webp";
+import pic7 from "@/assets/pic7.webp";
+import pic8 from "@/assets/pic8.webp";
+import pic9 from "@/assets/pic9.webp";
 
 export const Features = () => {
   return (

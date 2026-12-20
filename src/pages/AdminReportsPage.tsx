@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { FileDown, Loader2, Users, BookOpen, Trophy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchQuizResultsExport, fetchStudentsExport } from "@/services/adminPeople";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -58,23 +59,15 @@ export default function AdminReportsPage() {
     const exportStudents = async () => {
         setLoading("students");
         try {
-            const { data, error } = await supabase
-                .from("students")
-                .select(`
-          id,
-          class_year,
-          onboarding_completed,
-          created_at,
-          profiles:user_id (email, full_name)
-        `);
-
-            if (error) throw error;
+            // Names and e-mails come from a function that checks the analytics
+            // flag: reading profiles through the table needs canManageUsers.
+            const data = await fetchStudentsExport();
 
             // Flatten data
-            const flattenedData = data.map((s: any) => ({
-                student_id: s.id,
-                full_name: s.profiles?.full_name || "Unknown",
-                email: s.profiles?.email || "Unknown",
+            const flattenedData = data.map((s) => ({
+                student_id: s.student_id,
+                full_name: s.full_name || "Unknown",
+                email: s.email || "Unknown",
                 class_year: s.class_year,
                 onboarding_completed: s.onboarding_completed,
                 joined_date: format(new Date(s.created_at), "yyyy-MM-dd"),
@@ -93,29 +86,14 @@ export default function AdminReportsPage() {
     const exportQuizResults = async () => {
         setLoading("quizzes");
         try {
-            const { data, error } = await supabase
-                .from("quiz_results")
-                .select(`
-          id,
-          subject,
-          score,
-          total_questions,
-          correct_answers,
-          completed_at,
-          students (
-            class_year,
-            profiles:user_id (full_name)
-          )
-        `)
-                .order("completed_at", { ascending: false })
-                .limit(1000); // Limit to last 1000 for performance
+            // The newest 1000, with names, from a function that checks the
+            // analytics flag. Ordered by completion time, newest first.
+            const data = await fetchQuizResultsExport();
 
-            if (error) throw error;
-
-            const flattenedData = data.map((r: any) => ({
+            const flattenedData = data.map((r) => ({
                 quiz_id: r.id,
-                student_name: r.students?.profiles?.full_name || "Unknown",
-                class_year: r.students?.class_year || "Unknown",
+                student_name: r.student_name || "Unknown",
+                class_year: r.class_year || "Unknown",
                 subject: r.subject,
                 score: r.score,
                 total_questions: r.total_questions,
