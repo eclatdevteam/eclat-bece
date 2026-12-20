@@ -82,6 +82,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | **S4** | Exposure and bucket limits | ~1 day | No |
 | **S5** | Repair the drift | ~1 day | Decided 2026-12-19. Applied (6.5) |
 | **S6** | Hygiene | ~1 day for 7.1 to 7.6; about three more days with 7.7 to 7.11 | Decided 2026-12-19. **Built by 2026-12-20, committed on `refactor/audit-s6-hygiene` and merged as pull request #60:** two migrations are applied and recorded (7.7 and the first part of 7.10) and `complete-quiz-session` is deployed as version 7 (7.11); 7.1, 7.2, 7.3 and 7.6 are on the branch. The five rules of 7.10 followed on 2026-12-20 (`20261220065238`), applied and recorded once both sites served the new client. 7.4, 7.5 and the rest of 7.3 wait for the owner; the owner runs 7.12 |
+| **12** | Question counts for admins only (section 12) | about a day | Decided by the owner on 2026-12-20: the teacher is included, and the data as well as the screens. The function is deployed (`quiz-utilities`, version 8); the client is built on `fix/hide-question-counts-from-non-admins`; the file that closes the two count views is prepared and waits until both sites serve that client. Detail in section 12. |
 
 ---
 
@@ -1018,7 +1019,14 @@ Consumers: `src/components/school/SchoolBulkStudentDialog.tsx` (template downloa
 5. **Build:** the `SchoolBulkStudentDialog` chunk is 154 kB, 43 kB gzipped, from 966 kB.
 6. **In a real browser, before the merge.** The in-app browser on a local server of this branch, signed in as the school test account; the step that creates accounts was not taken. The template built in the browser by the new writer is a valid workbook: `exceljs` opens it to one sheet with the right name and widths. Given back to the dialog, it parses to 4 rows, all ready. The `exceljs` file parses to 7: 6 ready, the date row refused for a short password, the empty row skipped. The LibreOffice file parses to 6, all ready. The same rows pasted as CSV parse to 6. CSV bytes named `.xlsx` give the plain sentence, and the dialog stays on the upload step. The account was signed out afterwards.
 
-**Not done: the last clause of the acceptance.** A real upload on staging, after the merge. It is the same code as was run here, and it goes on to create the accounts.
+**Done on 2026-12-20: the last clause of the acceptance, on staging, after the merge.** `www.eclatapp.xyz` served `SchoolBulkStudentDialog-C7RrU3u7.js`, 153,616 bytes, with the new reader's sentence in it and no `exceljs`. In the in-app browser, signed in as the school test account. The browser tool cannot use a file picker, so each file was handed to the dialog's file input as a `File`; the dialog did the rest.
+
+- **The `.xlsx`**, 5,765 bytes, saved by LibreOffice Calc, one made-up row: the preview showed 1 row, ready; the import ended with "Import Complete!", 1 created and 0 failed.
+- **The `.csv`**, 109 bytes, one made-up row, with the dialog's default class set to one of the school's: the preview showed 1 row, ready, with that class; the import created it, 0 failed.
+- **After it.** The school's list went from 3 students to 5. The workbook that the result step offers for download (2,977 bytes, one sheet, "Student Credentials") was caught before the download and read back with the repository's reader: the row, with "Success". The student of the Excel row signed in once and reached the dashboard under "Year 9". Both accounts were signed out through the app's own button, and the dashboard sends to the sign-in page afterwards.
+- **On live** (`q/upload-state.sql`): two accounts, each with a profile, a role row, a student row in the demo school and a gamification profile, and nothing else.
+
+**Left on live: two made-up students under the demo school**, `tst-upload-xlsx` and `tst-upload-csv`. A school cannot delete a student through the app, because `delete-student-account` is for parents only. Removing them is one statement on `auth.users`, by their two addresses; the profile, the role row, the student row and the gamification profile follow by cascade (`q/upload-fk-rules.sql`). **The owner decided on 2026-12-20 to keep them, for now.** If they are to go later, it is one statement on `auth.users`, by their two addresses; the profile, the role row, the student row and the gamification profile follow by cascade (`q/upload-fk-rules.sql`), and it would be rehearsed first.
 
 ### 7.2 Images
 
@@ -1305,5 +1313,59 @@ The scripts that produced the exact diff are in `~/.cache/eclat-audit/` (`sqlind
 - The development tools carry 8 advisories by `npm audit`, 3 of them critical (`vite` 5.4.21, `vitest` 2.1.9, `tinypool` 1.1.1). They were there before 7.1, they do not reach the shipped site, and they are parked in section 10, item 18.
 - Deployed source was read for `send-password-reset` and `provision-user` only. The other 12 Edge Functions were checked by JWT flag only.
 - Policy expressions were compared for the policies tied to findings; the rest were compared by name and command.
-- **S6, as built by 2026-12-20.** Not verified: a real upload of a roster on staging after the merge, which goes on to create the accounts (7.1); a workbook saved by Microsoft Excel or by Google Sheets in the new reader; what the link-preview networks make of the preview image and of its relative address (7.2); the admin pages in a browser (the rules of 7.10 were checked through the public API with the admin test account, not by opening the pages); the road into league tier 8, and a certificate on a student's screen (7.11); a duel's notifications by a real run (7.6 was read in the code of `submit_duel_turn` and run for an assignment only).
+- **S6, as built by 2026-12-20.** Not verified: a workbook saved by Microsoft Excel or by Google Sheets in the new reader (the staging upload of 7.1 used one saved by LibreOffice Calc, and a CSV; a workbook with no worksheet was never given to the dialog); a roster with many rows at once (that upload had one row a file); what the link-preview networks make of the preview image and of its relative address (7.2); the admin pages in a browser (the rules of 7.10 were checked through the public API with the admin test account, not by opening the pages); the road into league tier 8, and a certificate on a student's screen (7.11); a duel's notifications by a real run (7.6 was read in the code of `submit_duel_turn` and run for an assignment only).
 - **S6, learned on the way.** One count in the plan was wrong: 7.3 said sixteen unused components, and thirteen were found on 2026-12-20. And the acceptance for 7.1 said the test file would pass unchanged; one of its cases had to change, and 7.1 says which. **This section was restored from the committed file on 2026-12-20, after a scripted edit had removed it from the working copy three times;** the lines of 7.1 were added again. Every line of it agreed with the committed file as far as it had been read.
+- **Section 12, as built by 2026-12-20.** Not verified: the school dialog and the teacher dialog in a browser (there is no teacher test account; both are covered by their tests). The file that closes the two count views is not applied: it waits until both sites serve the client that reads no view. On a local server other than `http://localhost:8080` the topic lists are empty, because the Edge Functions answer allowed origins only since S1.
+
+---
+
+## 12. Numbers of questions in the bank are for admins only
+
+**Requested by the owner on 2026-12-20.** The student, parent and school dashboards listed how many questions each subject or topic holds. That is for the admin only. **Two decisions of the owner's the same day:** the teacher dashboard is included, and the work covers the data as well as the screens, so that the numbers stop arriving in the browser.
+
+### 12.1 What the scan found
+
+| Who | Where | What was shown | Where the number came from |
+| --- | --- | --- | --- |
+| Student | `StudentDashboardOverview.tsx`, the "Start Practice" card | nothing: the badge was never printed | a download of up to 500 questions on every dashboard load, to count them |
+| Student | `StudentPractice.tsx`, "By Subject" | "N questions" under each subject, stopped at 500 | the same download, once per subject |
+| Student | `StudentPractice.tsx`, "By Topic" | "Subject · N questions" under each topic | the count views |
+| Parent | `AssignPracticeDialog.tsx`, the last step | "N Questions Max" | the count action of `quiz-utilities`, cut at the plan's limit |
+| School | `SchoolAssignPracticeDialog.tsx` | "Max available for chosen topics: N" | the same action, exact |
+| Teacher | `TeacherAssignPracticeDialog.tsx` | "Questions (x of y available)" | a download of up to 500 questions, to count them |
+| Student | `StudentDashboard.tsx` | counts under subjects and topics, some made-up numbers written into the file | no route used the page, and nothing imported it |
+
+One download without a display: `QuickDuelDialog.tsx` read the count views to list topics.
+
+**Where the numbers lived.**
+
+- The views `topic_question_counts_year6` and `topic_question_counts_year9` give the exact count of every subject and topic. On live, read on 2026-12-20 and until the file in 12.2 step 5 is applied, they are open to visitors and to every signed-in user, with every privilege. A view runs with its owner's rights, so the rules on the question tables did not apply to it. Nothing else on live reads them: no function, no scheduled job, no other view.
+- `quiz-utilities`, action `get-question-count`: any signed-in user got an exact count for any subject and topics. Only the parent and the school dialogs called it.
+- `get_practice_bank` gives up to 500 sanitized questions a call to anyone signed in. That is how a student practises, and it stays. A count straight on a question table gives a visitor and a child zero rows, as the rehearsal showed.
+
+**Three things found on the way.**
+
+1. The dashboard's "Start Practice" card never printed its badge. The count was worked out, with the download above, and shown nowhere.
+2. The teacher dialog asked for the topic list under the wrong names: it sent `class_year` where the function takes `classYear`, and read `subjects` where the function answers `metadata`. The call always failed, and the dialog always used its hard-coded list.
+3. Since S1 the Edge Functions answer allowed origins only (`ALLOWED_ORIGINS`: the two sites and `http://localhost:8080`). A local server on another address gets no answer from them. The parent dialog hid that with a fallback to the view. The fallback is gone with the view, so a local server has to run on `localhost:8080` to list topics.
+
+### 12.2 As built (2026-12-20)
+
+1. **The function.** `get-question-count` takes an optional `limit`, keeps it between 1 and 60 (the largest assignment the database accepts) and answers the smaller of the count and the limit. Without a limit, 60 applies. `get-metadata` is unchanged. Offline, in `quiz-utilities-harness/` (the real file in Deno against stand-ins for Auth and the database): 27 of 27 with the file as it was deployed, behaving as before, and 27 of 27 with the new file. Type-checked under Deno. **Deployed at 08:16 UTC as version 8.** The file read back equals the working tree, and the gateway still refuses a call without a token. On live, as the parent test account (`qc-count-check.mjs`): 11 of 11, the answer being at most 60 or the limit named.
+2. **The client**, on `fix/hide-question-counts-from-non-admins`. `src/lib/cohortTables.ts` has two helpers and names no count view: `fetchCohortTopics` (the subjects and topics of a cohort, through `get-metadata`) and `fetchQuestionCount` (the capped count, with the limit named). The practice page and the quick duel dialog list topics through the first. The three assign dialogs count through the second and print their limit only: "10 Questions Max" or "60 Questions Max" for a parent, "Up to 50 questions" for a school, "Questions" for a teacher. The dashboard no longer downloads the bank. `StudentDashboard.tsx` is deleted. The teacher dialog's call for the topic list is fixed, and its slider now stops at 60, where it could go past that and the database refused the assignment.
+3. **Tests.** Six new files, 24 tests: the two helpers; the practice page, which lists by name and never calls the bank; the three dialogs, each asking for the count with its limit and printing no available number; and a guard, `src/__tests__/questionCountsAdminOnly.test.ts`, which reads every screen outside the admin pages and fails on a count view, on a count printed, or on a count asked without a limit. On the code as it was, the guard's patterns find 32 places; on the new code, none. The whole suite the way CI runs it: 42 files, 271 tests (36 and 247 before). Type check clean, lint with 0 errors. The five gates the way CI runs them, in a clean checkout of the branch: all five exit 0, lint with 182 warnings (184 before).
+4. **In a browser**, on the owner's own local server at `http://localhost:8080`. As the test child: the dashboard asks for neither the count views nor the practice bank, and its only numbers of questions are the child's own (questions evaluated, and the size of a finished quiz). The practice page asks `quiz-utilities` once for the list and shows 9 subjects and 552 topics by name. The quick duel dialog lists 85 Mathematics topics by name; nothing was sent. As the test parent: the last step of the dialog prints "10 Questions Max" and nothing about what is available; it was closed without an assignment. Both were signed out.
+5. **The two views: prepared, not applied.** `20261220085047_topic_count_views_service_role_only.sql` (md5 `47a90f4a…`) takes every privilege from `anon` and `authenticated` on both views and leaves the read to `service_role`, which is what `get-metadata` reads with. Its rollback is in the file. Rehearsal `rehearsal-qc.tpl.sql`, 10 of 10, twice, rolled back: before, a visitor and a child read both views; after, both are refused and the service role still reads; in the privileges of the whole schema only the two view lines moved; no rule, function, trigger, index, constraint or column moved; the rollback gives the read back, and the file can run again after it. **The file waits outside the migrations folder until both sites serve the client of this section**, because the old practice page, the old duel dialog and the old parent dialog read the views. It is then copied in, rehearsed once more with its final text, and applied and recorded by the route of section 8. Whether both sites serve the client is read by `qc-client-served.mjs`, which follows every chunk a site hands out: on 2026-12-20 at about 09:00 UTC both still served the old one (149 chunks read on each; the count views were named in two of them).
+
+### 12.3 Left as they are
+
+- The number of questions in an assignment, an exam or a quiz.
+- "Questions solved" and questions completed, which measure the student.
+- "N topics available" in the school dialog, which counts topics.
+- "Thousands of questions" on the public features page.
+- The admin's question bank and passages pages.
+
+### 12.4 Worth knowing
+
+- A small topic can be read off the slider, and by practising it. With a test child in year 6, where the topic Algebra holds one question, the dialog's slider stopped at 1. That is the price of keeping the cap, so that an assignment never asks for more questions than exist.
+- `get_practice_bank` still gives up to 500 questions a call to anyone signed in.

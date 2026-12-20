@@ -14,6 +14,11 @@ const topicViews = {
   year_9: "topic_question_counts_year9",
 } as const;
 
+// The count action never answers more than this. It is the largest assignment the
+// database accepts (practice_assignments.num_questions <= 60), so no dialog needs a
+// larger answer, and the exact size of a subject or topic stays with the admin.
+const MAX_COUNT_ANSWER = 60;
+
 type ClassYear = keyof typeof questionTables;
 
 // Per-request CORS headers (set at the top of the handler below).
@@ -50,7 +55,7 @@ serve(async (req) => {
       return json({ error: "Invalid token" }, 401);
     }
 
-    const { classYear, action, subject, topics } = await req.json();
+    const { classYear, action, subject, topics, limit } = await req.json();
 
     if (!classYear || !(classYear in questionTables)) {
       return json({ error: "Invalid class year" }, 400);
@@ -105,6 +110,11 @@ serve(async (req) => {
       return json({ error: "Subject is required" }, 400);
     }
 
+    // The caller may name a lower limit. A number is clamped to 1..60; anything else
+    // (absent, text, not finite) leaves the maximum in place.
+    const askedLimit = typeof limit === "number" && Number.isFinite(limit) ? Math.trunc(limit) : MAX_COUNT_ANSWER;
+    const answerLimit = Math.min(Math.max(askedLimit, 1), MAX_COUNT_ANSWER);
+
     let query = adminClient
       .from(tableName)
       .select("id", { count: "exact", head: true })
@@ -121,7 +131,7 @@ serve(async (req) => {
       return json({ error: "Failed to count questions" }, 500);
     }
 
-    return json({ count: count || 0 });
+    return json({ count: Math.min(count || 0, answerLimit) });
   } catch (error) {
     console.error("quiz-utilities error:", error);
     return json({ error: "Internal server error" }, 500);

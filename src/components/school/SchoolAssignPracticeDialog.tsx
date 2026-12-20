@@ -8,6 +8,7 @@ import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { BookOpen, Clock, Target, ChevronRight, ChevronLeft, Loader2, CheckCircle2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchQuestionCount } from "@/lib/cohortTables";
 import { toast } from "sonner";
 
 interface StudentOption {
@@ -133,19 +134,15 @@ export function SchoolAssignPracticeDialog({
     }
   };
 
-  const fetchQuestionCount = async (subject: string, topics: string[]) => {
+  const loadQuestionCount = async (subject: string, topics: string[]) => {
     try {
-      const { data, error } = await supabase.functions.invoke("quiz-utilities", {
-        body: {
-          classYear: selectedCohort,
-          action: "get-question-count",
-          subject,
-          topics,
-        },
+      // The answer is capped at 50, so the slider stops where the questions do.
+      const count = await fetchQuestionCount({
+        classYear: selectedCohort,
+        subject,
+        topics,
+        limit: 50,
       });
-
-      if (error) throw error;
-      const count = data?.count || 0;
       setMaxAvailableQuestions(count > 0 ? count : 30);
       if (numQuestions > count && count > 0) {
         setNumQuestions(count);
@@ -180,14 +177,14 @@ export function SchoolAssignPracticeDialog({
 
     setSelectedTopics(nextTopics);
     if (nextTopics.length > 0) {
-      fetchQuestionCount(selectedSubject, nextTopics);
+      loadQuestionCount(selectedSubject, nextTopics);
     }
   };
 
   const handleSelectAllTopics = () => {
     const allTopics = subjectsMetadata[selectedSubject] || [];
     setSelectedTopics(allTopics);
-    fetchQuestionCount(selectedSubject, allTopics);
+    loadQuestionCount(selectedSubject, allTopics);
   };
 
   const handleSubmit = async () => {
@@ -478,7 +475,7 @@ export function SchoolAssignPracticeDialog({
                 onValueChange={(val) => setNumQuestions(val[0])}
               />
               <p className="text-xs text-muted-foreground">
-                Max available for chosen topics: {maxAvailableQuestions}
+                Up to 50 questions, in steps of 5
               </p>
             </div>
 

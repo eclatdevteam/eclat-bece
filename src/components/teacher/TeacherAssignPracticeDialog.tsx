@@ -7,7 +7,7 @@ import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { BookOpen, Clock, Target, ChevronRight, ChevronLeft, Loader2, CheckCircle2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPracticeBank } from "@/services/quizSession";
+import { fetchCohortTopics, fetchQuestionCount } from "@/lib/cohortTables";
 import { toast } from "sonner";
 
 interface StudentOption {
@@ -100,15 +100,10 @@ export function TeacherAssignPracticeDialog({
   const fetchMetadata = async (cohort: "year_6" | "year_9") => {
     setIsSubmitting(true);
     try {
-      const { data, error } = await supabase.functions.invoke("quiz-utilities", {
-        body: { action: "get-metadata", class_year: cohort },
-      });
-      if (error) throw error;
-      const payload = data as { subjects?: Record<string, string[]> };
-      if (payload?.subjects) {
-        setSubjectsMetadata(payload.subjects);
-        setAvailableSubjects(Object.keys(payload.subjects));
-      }
+      // Subjects and topics, without any number: the size of the question bank is for admins only.
+      const metadata = await fetchCohortTopics(cohort);
+      setSubjectsMetadata(metadata);
+      setAvailableSubjects(Object.keys(metadata).sort());
     } catch (err) {
       console.error("Error fetching subjects:", err);
       toast.error("Could not load subjects. Using defaults.");
@@ -122,17 +117,17 @@ export function TeacherAssignPracticeDialog({
     }
   };
 
-  const fetchQuestionCount = async (subject: string, topics: string[]) => {
+  const loadQuestionCount = async (subject: string, topics: string[]) => {
     try {
-      // Sanitized RPC count (audit phase 3): no direct table reads.
-      const bank = await getPracticeBank({
-        classYear: selectedCohort === "year_6" ? "year_6" : "year_9",
+      // The answer is capped at 60, the largest assignment the database accepts, so the
+      // slider stops where the questions do.
+      const count = await fetchQuestionCount({
+        classYear: selectedCohort,
         subject,
         topics,
-        limit: 500,
+        limit: 60,
       });
-      const count = bank.length;
-      setMaxAvailableQuestions(count || 0);
+      setMaxAvailableQuestions(count);
       if (numQuestions > count && count > 0) setNumQuestions(count);
     } catch (error) {
       console.error("Error fetching question count:", error);
@@ -162,13 +157,13 @@ export function TeacherAssignPracticeDialog({
       ? selectedTopics.filter((t) => t !== topic)
       : [...selectedTopics, topic];
     setSelectedTopics(nextTopics);
-    if (nextTopics.length > 0) fetchQuestionCount(selectedSubject, nextTopics);
+    if (nextTopics.length > 0) loadQuestionCount(selectedSubject, nextTopics);
   };
 
   const handleSelectAllTopics = () => {
     const allTopics = subjectsMetadata[selectedSubject] || [];
     setSelectedTopics(allTopics);
-    fetchQuestionCount(selectedSubject, allTopics);
+    loadQuestionCount(selectedSubject, allTopics);
   };
 
   const handleSubmit = async () => {
@@ -391,7 +386,7 @@ export function TeacherAssignPracticeDialog({
         {step === "config" && (
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <LabelWrap text={`Questions (${Math.min(numQuestions, maxAvailableQuestions)} of ${maxAvailableQuestions} available)`} />
+              <LabelWrap text="Questions" />
               <Slider
                 value={[numQuestions]}
                 min={1}
