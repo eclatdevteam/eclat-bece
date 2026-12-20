@@ -81,7 +81,7 @@ This plan covers the findings of an independent audit done on 2026-12-12 and che
 | **S3** | Invitations, admin permissions, certificates | ~2 days | No |
 | **S4** | Exposure and bucket limits | ~1 day | No |
 | **S5** | Repair the drift | ~1 day | Decided 2026-12-19. Applied (6.5) |
-| **S6** | Hygiene | ~1 day for 7.1 to 7.6; about three more days with 7.7 to 7.11 | Decided 2026-12-19. **Built by 2026-12-20, on `refactor/audit-s6-hygiene`, not committed:** two migrations are applied and recorded (7.7 and the first part of 7.10) and `complete-quiz-session` is deployed as version 7 (7.11); 7.1, 7.2, 7.3 and 7.6 are on the branch. The five rules of 7.10 wait for both sites to serve the new client. 7.4, 7.5 and the rest of 7.3 wait for the owner; the owner runs 7.12 |
+| **S6** | Hygiene | ~1 day for 7.1 to 7.6; about three more days with 7.7 to 7.11 | Decided 2026-12-19. **Built by 2026-12-20 and committed on `refactor/audit-s6-hygiene`:** two migrations are applied and recorded (7.7 and the first part of 7.10) and `complete-quiz-session` is deployed as version 7 (7.11); 7.1, 7.2, 7.3 and 7.6 are on the branch. The five rules of 7.10 wait for both sites to serve the new client. 7.4, 7.5 and the rest of 7.3 wait for the owner; the owner runs 7.12 |
 
 ---
 
@@ -1009,7 +1009,7 @@ Consumers: `src/components/school/SchoolBulkStudentDialog.tsx` (template downloa
 
 **Acceptance:** `npm audit --omit=dev` reports 0 critical and 0 high; the bulk dialog chunk is under 300 kB; `bulkStudentIngestion.test.ts` passes unchanged; a real `.xlsx` and `.csv` upload succeed on staging.
 
-**As built (2026-12-19), on the branch, not committed.**
+**As built (2026-12-19) and committed.**
 
 1. **Chosen: `read-excel-file` 9.3.30 and `write-excel-file` 4.1.21**, both under the MIT licence, 45 packages between them. `npm audit --omit=dev` now reports **0 advisories of any kind**; on the committed lockfile it reported 8, 2 of them high, through `exceljs` and `unzipper`. The lockfile changed by the swap only: 168 entries went, 28 came, and 11 moved to the version the new libraries need.
 2. **The layer, `src/components/school/bulkRosterExcel.ts`, keeps its three names.** The reader gives plain values, so `excelCellToString` is four lines: nothing, a date, `String`. The writer puts the headers in the first row and one record in each row after it, with the same column widths. Two messages are new and plain, because the dialog shows whatever this layer throws and the reader's own errors are not for a school: "This file is not an Excel (.xlsx) workbook. Save it as .xlsx or .csv, then try again." and "The Excel workbook could not be read. Save it as .xlsx or .csv, then try again." A corrupt file used to show `exceljs`'s "Can't find end of central directory : is this a zip file ?".
@@ -1032,7 +1032,7 @@ Consumers: `src/components/school/SchoolBulkStudentDialog.tsx` (template downloa
 
 Resize each to the largest size it is displayed at and export WebP. `public/og-image.png` is fetched by link previews: keep it under 300 kB, at the same URL and dimensions.
 
-**As built (2026-12-20), on the branch, not committed.**
+**As built (2026-12-20) and committed.**
 
 1. **Five photographs are WebP now, at quality 80: the three above and `pic8.png` and `pic9.png`,** which sit in the same feature cards and were 316 kB and 942 kB. Together they went from 7,077 kB to 388 kB. Against the originals the mean difference is about 1 level in 255. The imports in `Hero.tsx` and `Features.tsx` name the `.webp` files; the five PNGs are removed.
 2. **None was made smaller in pixels.** The largest each is shown is on a tablet, where its column spans most of the page's 1,280-pixel container: about 700 to 950 CSS pixels, 1,400 to 1,900 at a two-fold density. The sources are 1,280 to 1,536 wide.
@@ -1048,7 +1048,7 @@ Resize each to the largest size it is displayed at and export WebP. `public/og-i
 - 16 unused shadcn components under `src/components/ui`. Confirm each with `grep -rn "components/ui/<Name>" src` before deleting it.
 - The route table in `README.md` is stale.
 
-**As built (2026-12-20), on the branch, not committed.**
+**As built (2026-12-20) and committed.**
 
 - **Thirteen unused components under `src/components/ui` are removed, not sixteen:** `aspect-ratio`, `breadcrumb`, `carousel`, `collapsible`, `command`, `context-menu`, `drawer`, `hover-card`, `input-otp`, `menubar`, `navigation-menu`, `resizable` and `toggle-group`. Each was searched for by name in every source file of `src` and `supabase`, by every import style, before it was deleted. Type check, lint (two warnings fewer) and the text check are clean after it. Thirty-six files remain in the folder.
 - **The route table in `README.md` now says what `src/App.tsx` does.** It named `/auth` as the way in for students and parents (that page is a sign-up that sends them on), `/dashboard` and `/parent` as their portals (they are `/dashboard/student` and `/dashboard/parent`), and `/school/login` (it is `/school-login`). One sentence under the table names the role-selection page and the two sign-up pages.
@@ -1165,7 +1165,7 @@ The rehearsal found the second one: with the column alone the row was still refu
 **As built (2026-12-19), in three parts, because the client and the rules depend on each other.**
 
 1. **Four functions, applied: `20261219225000_admin_people_data_functions.sql`.** `get_admin_people_counts()` for any active admin; `get_admin_students_export()` and `get_admin_quiz_results_export()` for `canViewAnalytics`; `get_admin_flag_people(p_flag_ids uuid[])` for `canManageFlags`. Each returns only the columns its screen showed before, is `SECURITY DEFINER` with a pinned search path, raises `42501` without its flag, and is closed to visitors. Rehearsal `rehearsal-s6b.tpl.sql`, 12 of 12 twice: the data equals what the pages' queries held, row for row (21 students, the newest 1000 results, one row per flag), and each flag opens only its own function. `s6b-api-check.mjs`: as the admin test account all four answer 200 (counts 21, 16, 2; 132 results; 5 rows for 5 flags); a parent and a visitor get 403 and 401.
-2. **The client, on the branch, not committed.** `src/services/adminPeople.ts` calls the functions; 9 tests. The dashboard and the analytics page read their counts through it; the reports page reads both exports through it; the flag reports page reads who flagged and who resolved through it. `types.ts` regenerated. Type check clean.
+2. **The client, committed.** `src/services/adminPeople.ts` calls the functions; 9 tests. The dashboard and the analytics page read their counts through it; the reports page reads both exports through it; the flag reports page reads who flagged and who resolved through it. `types.ts` regenerated. Type check clean.
 3. **The five rules, prepared and NOT applied:** `~/.cache/eclat-audit/prepared/20261219230000_admin_people_rules_need_can_manage_users.sql`. "Admins can view all profiles", "… students", "… parents", "… schools" and "… user_roles" ask for `has_permission('canManageUsers')`, `TO authenticated` (a visitor may not run `has_permission`, and never passed the old rule). Rehearsal `rehearsal-s6c.tpl.sql`, 8 of 8 twice, the test admin's flags switched inside the block only and put back by the rollback: with other flags and not this one an admin reads nobody but themselves (their own profile and roles), and the four functions still answer; with the flag all five tables answer; a super admin, a parent, a child and a visitor are where they were.
 
 **When part 3 is applied.** Only once both sites serve the client of part 2. The old client reads the tables: the one admin on live who holds other flags and not this one would see empty counts on the dashboard, and no names in the exports and on the flag reports, until then. On the day: copy the file into `supabase/migrations/` under the time of applying, rehearse it once more, apply by the route of section 8, step 7, then run the checks with the admin account. Until then `canManageUsers` is a menu guard still.
