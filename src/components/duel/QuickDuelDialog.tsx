@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCohortTopics } from "@/lib/cohortTables";
 import {
   createQuickDuel,
   startInstantDuel,
@@ -89,12 +90,11 @@ export function QuickDuelDialog({
     enabled: open && !!classYear && !!subject,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const view = yearKey === "year_6" ? "topic_question_counts_year6" : "topic_question_counts_year9";
-      const { data, error } = await supabase
-        .from(view as never)
-        .select("subject, topic, questions_count");
-      if (error) throw error;
-      return (data as unknown as Array<{ subject: string; topic: string; questions_count: number }>) ?? [];
+      // Subjects and topics only: the size of the question bank is for admins only.
+      const metadata = await fetchCohortTopics(yearKey);
+      return Object.entries(metadata).flatMap(([subject, topic]) =>
+        topic.map((name) => ({ subject, topic: name }))
+      );
     },
   });
 

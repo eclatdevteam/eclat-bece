@@ -7,7 +7,6 @@ import { Progress } from "@/components/ui/progress";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { getPracticeBank } from "@/services/quizSession";
 import { formatDistanceToNow } from "date-fns";
 import { getBadgeLevel, BadgeLevel } from "@/components/WinnerBadge";
 import { calculateStudentLevel } from "@/services/gamification/levelEngine";
@@ -39,7 +38,7 @@ export default function StudentDashboardOverview() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  // Query 1: identity — profile, student record and question bank size
+  // Query 1: identity — profile and student record
   const identityQuery = useQuery({
     queryKey: ["student-dashboard", user?.id ?? "anon", "identity"],
     enabled: !!user,
@@ -50,22 +49,11 @@ export default function StudentDashboardOverview() {
         supabase.from("students").select("id, class_year").eq("user_id", user!.id).single(),
       ]);
 
-      let availableQuestionsCount = 0;
-      if (studentData?.class_year) {
-        // Sanitized RPC count (audit phase 3): no direct table reads.
-        const bank = await getPracticeBank({
-          classYear: studentData.class_year === "year_6" ? "year_6" : "year_9",
-          limit: 500,
-        });
-        availableQuestionsCount = bank.length;
-      }
-
       return {
         userName: profileData?.full_name?.split(" ")[0] || "Student",
         studentCode: profileData?.unique_id || "",
         studentId: studentData?.id ?? null,
         classYear: (studentData?.class_year as string | null) ?? null,
-        availableQuestionsCount,
       };
     },
   });
@@ -249,7 +237,6 @@ export default function StudentDashboardOverview() {
   const userName = identity?.userName ?? "Student";
   const studentCode = identity?.studentCode ?? "";
   const classYear = identity?.classYear ?? null;
-  const availableQuestionsCount = identity?.availableQuestionsCount ?? 0;
 
   const stats = statsQuery.data;
   const recentActivity = stats?.recentActivity ?? [];
@@ -288,9 +275,8 @@ export default function StudentDashboardOverview() {
       color: "text-primary",
       bgColor: "bg-primary/10",
       url: "/dashboard/student/practice",
-      badge: availableQuestionsCount > 0
-        ? `${availableQuestionsCount.toLocaleString()} Questions`
-        : "Start Now",
+      // The size of the question bank is for admins only, so the card carries no number.
+      badge: "Start Now",
     },
     {
       title: "Duel of Minds",
