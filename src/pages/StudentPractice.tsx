@@ -6,28 +6,27 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { COHORT_TABLES, fetchCohortTopicCounts, toCohortKey } from "@/lib/cohortTables";
-import { getPracticeBank } from "@/services/quizSession";
+import { COHORT_TABLES, fetchCohortTopics, toCohortKey } from "@/lib/cohortTables";
 
-interface TopicCount {
+interface PracticeTopic {
+  name: string;
   subject: string;
-  topic: string;
-  questions_count: number;
+  icon: string;
 }
 
 export default function StudentPractice() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("subject");
-  const [subjectCounts, setSubjectCounts] = useState<Record<string, number>>({});
-  const [topics, setTopics] = useState<Array<{name: string; subject: string; icon: string; questions: number}>>([]);
+  // The size of the question bank is for admins only, so a subject and a topic are listed by name.
+  const [topics, setTopics] = useState<PracticeTopic[]>([]);
   const [search, setSearch] = useState("");
   const [difficulty, setDifficulty] = useState("all");
 
   const [cohortSubjects, setCohortSubjects] = useState<Array<{ name: string; icon: string; category: string }>>([]);
 
   useEffect(() => {
-    const fetchQuestionData = async () => {
+    const fetchPracticeData = async () => {
       if (!user) return;
 
       const { data: studentData } = await supabase
@@ -55,24 +54,9 @@ export default function StudentPractice() {
       }));
       setCohortSubjects(activeSubjectList);
 
-      const counts: Record<string, number> = {};
-      await Promise.all(
-        activeSubjectList.map(async (sub) => {
-          // Sanitized RPC count (audit phase 3): no direct table reads.
-          const bank = await getPracticeBank({
-            classYear: cohort,
-            subject: sub.name,
-            limit: 500,
-          });
-          counts[sub.name] = bank.length;
-        })
-      );
-      setSubjectCounts(counts);
-
-      // 2. Fetch topic counts from the pre-aggregated database view
-      const { data: topicsData, error: topicsError } = await fetchCohortTopicCounts(cohort);
-
-      if (topicsData && !topicsError) {
+      // 2. Fetch the topics that have questions, without their sizes
+      try {
+        const metadata = await fetchCohortTopics(cohort);
         const topicIcons: Record<string, string> = {
           "Number & Numeration": "➗",
           "Comprehension Passages": "📖",
@@ -83,27 +67,30 @@ export default function StudentPractice() {
           "default": "📚"
         };
 
-        const topicsArray = topicsData
-          .filter((item): item is TopicCount => Boolean(item.topic && item.subject))
-          .map((item) => ({
-            name: item.topic,
-            subject: item.subject,
-            icon: topicIcons[item.topic] || topicIcons.default,
-            questions: item.questions_count ?? 0,
-          }));
+        const topicsArray: PracticeTopic[] = Object.entries(metadata)
+          .flatMap(([subject, names]) =>
+            names.map((name) => ({
+              name,
+              subject,
+              icon: topicIcons[name] || topicIcons.default,
+            }))
+          )
+          .sort((a, b) => a.subject.localeCompare(b.subject) || a.name.localeCompare(b.name));
 
         setTopics(topicsArray);
+      } catch (error) {
+        console.error("Failed to load the topics:", error);
+        setTopics([]);
       }
     };
 
-    fetchQuestionData();
+    fetchPracticeData();
   }, [user]);
 
   const subjects = cohortSubjects.map((sub) => ({
     name: sub.name,
     icon: sub.icon || "📚",
     difficulty: sub.category === "core" ? "Core Subject" : "Elective",
-    questions: subjectCounts[sub.name] || 0,
   }));
 
   const filteredSubjects = subjects.filter((subject) => subject.name.toLowerCase().includes(search.toLowerCase()));
@@ -181,7 +168,6 @@ export default function StudentPractice() {
                     <span className="rounded-xl bg-muted p-3 text-2xl">{subject.icon}</span>
                     <div>
                       <h4 className="font-semibold text-foreground">{subject.name}</h4>
-                      <p className="text-sm text-muted-foreground">{subject.questions} questions</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
@@ -210,7 +196,7 @@ export default function StudentPractice() {
                     <span className="rounded-xl bg-muted p-3 text-2xl">{topic.icon}</span>
                     <div>
                       <h4 className="font-semibold text-foreground">{topic.name}</h4>
-                      <p className="text-sm text-muted-foreground">{topic.subject} · {topic.questions} questions</p>
+                      <p className="text-sm text-muted-foreground">{topic.subject}</p>
                     </div>
                   </div>
                   <Button 

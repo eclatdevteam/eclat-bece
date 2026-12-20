@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { BookOpen, Clock, Target, ChevronRight, ChevronLeft, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { COHORT_TABLES, fetchCohortTopicCounts, toCohortKey } from "@/lib/cohortTables";
+import { COHORT_TABLES, fetchCohortTopics, fetchQuestionCount, toCohortKey } from "@/lib/cohortTables";
 import { LinkedChild } from "@/types/parent";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
@@ -62,30 +62,8 @@ export function AssignPracticeDialog({ open, onOpenChange, child, onSuccess }: A
     
     setIsLoading(true);
     try {
-      let metadata: Record<string, string[]> = {};
-      const { data, error } = await supabase.functions.invoke("quiz-utilities", {
-        body: { 
-          classYear: child.class_year, 
-          action: "get-metadata" 
-        }
-      });
-
-      if (!error && data?.metadata && Object.keys(data.metadata).length > 0) {
-        metadata = data.metadata;
-      } else {
-        // Fallback directly to the pre-aggregated topic counts view
-        const { data: viewData, error: viewError } = await fetchCohortTopicCounts(child.class_year);
-
-        if (viewError) throw viewError;
-
-        const collected: Record<string, string[]> = {};
-        (viewData || []).forEach((row) => {
-          if (!row.subject || !row.topic) return;
-          if (!collected[row.subject]) collected[row.subject] = [];
-          if (!collected[row.subject].includes(row.topic)) collected[row.subject].push(row.topic);
-        });
-        metadata = collected;
-      }
+      // Subjects and topics, without any number: the size of the question bank is for admins only.
+      const metadata = await fetchCohortTopics(child.class_year);
 
       // Merge configured subjects from database for this student's cohort
       const cohortColumn = COHORT_TABLES[toCohortKey(child.class_year)].subjectFlag;
@@ -109,23 +87,17 @@ export function AssignPracticeDialog({ open, onOpenChange, child, onSuccess }: A
     }
   };
 
-  const fetchQuestionCount = async (subject: string, topics: string[]) => {
+  const loadQuestionCount = async (subject: string, topics: string[]) => {
     if (!child?.class_year) return;
     
     try {
-      const { data, error } = await supabase.functions.invoke("quiz-utilities", {
-        body: { 
-          classYear: child.class_year, 
-          action: "get-question-count",
-          subject,
-          topics
-        }
+      // The answer is capped at the plan's limit, so the slider stops where the questions do.
+      const count = await fetchQuestionCount({
+        classYear: child.class_year,
+        subject,
+        topics,
+        limit: questionLimit,
       });
-
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      
-      const count = data.count || 0;
       setMaxAvailableQuestions(Math.min(count, questionLimit));
       // Adjust numQuestions if it exceeds available
       if (numQuestions > Math.min(count, questionLimit)) {
@@ -162,7 +134,7 @@ export function AssignPracticeDialog({ open, onOpenChange, child, onSuccess }: A
         return;
       }
       setIsLoading(true);
-      await fetchQuestionCount(selectedSubject, selectedTopics);
+      await loadQuestionCount(selectedSubject, selectedTopics);
       setIsLoading(false);
       setStep("config");
     } else if (step === "config") {
@@ -350,7 +322,7 @@ export function AssignPracticeDialog({ open, onOpenChange, child, onSuccess }: A
                       />
                       <div className="flex justify-between mt-4 text-[11px] font-black uppercase tracking-widest text-muted-foreground/60">
                         <span>1 Question</span>
-                        <span>{maxAvailableQuestions} Questions Max</span>
+                        <span>{questionLimit} Questions Max</span>
                       </div>
                     </div>
                     
