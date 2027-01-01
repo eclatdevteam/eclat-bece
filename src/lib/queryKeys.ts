@@ -34,6 +34,12 @@ export const queryKeys = {
   flagReports: (filters: { status: string; classYear: string; reason: string; page: number }) =>
     ["flag-reports", "list", filters] as const,
 
+  /** Admin: every live quiz (Éclat Live), with how many players are in each. */
+  liveGames: () => ["live-games"] as const,
+
+  /** Subjects and topics of a cohort, without any number (quiz-utilities, get-metadata). */
+  cohortTopics: (classYear: string) => ["cohort-topics", classYear] as const,
+
   /** Count of pending flag reports (filter badge). */
   flagReportsPendingCount: () => ["flag-reports", "pending-count"] as const,
 

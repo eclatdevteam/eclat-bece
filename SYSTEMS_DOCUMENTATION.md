@@ -1185,6 +1185,19 @@ USING (
 **Components:**
 - `AddCompetitionDialog` - Add new competition
 
+### Live quizzes (Éclat Live)
+
+Three pages behind the flag `canManageLive`, and an entry "Live quizzes" in the sidebar for admins who have it.
+
+**Pages:**
+- `AdminLivePage` (`/admin/live`): every game, its state and how many are in it. "Open" asks for the game's host code. A super admin can set a host code again, which the database records in the audit log. A game can be deleted.
+- `AdminLiveNewPage` (`/admin/live/new`): the setup. The database gives the game its join code, shown once in large type.
+- `AdminLiveGamePage` (`/admin/live/:gameId`): opened with the host code. The join code, the settings, the players, and the host's buttons by state: open the lobby, lock or unlock it, start, end, delete; a player can be removed.
+
+**The host code** is kept in the memory of the tab once it is typed (`src/lib/liveHostCode.ts`), in no storage of the browser; a reload asks for it again. The database checks it (`live_host_check`) and counts a wrong one.
+
+**Data Sources:** the tables `live_games` and `live_players` (the columns an admin may read, named one by one), the database functions `live_create_game`, `live_host_check`, `live_host_state`, `live_reset_host_code`, and the Edge Function `live-game` for a step or a removal (`src/services/live.ts`). The page of a game reads the state again every five seconds while the game runs (`src/hooks/useLiveHostState.ts`).
+
 ### Reports
 
 **Page:** `AdminReportsPage` (`/admin/reports`)
@@ -1875,6 +1888,7 @@ It inserted a fixed set of sample questions for an administrator. Nothing called
 - `/admin/passages` - Passage management
 - `/admin/analytics` - Analytics
 - `/admin/competitions` - Competitions
+- `/admin/live` - Live quizzes (Éclat Live): the list; `/admin/live/new` the setup; `/admin/live/:gameId` the game, behind its host code
 - `/admin/reports` - Reports
 - `/admin/settings` - System settings
 - `/admin/flags` - Flag reports
