@@ -40,6 +40,10 @@ export const queryKeys = {
   /** Subjects and topics of a cohort, without any number (quiz-utilities, get-metadata). */
   cohortTopics: (classYear: string) => ["cohort-topics", classYear] as const,
 
+  /** Admin: how many questions the scope of a new live quiz holds, capped at what the game asks. */
+  liveScopeCount: (classYear: string, subject: string, topics: string[], wanted: number) =>
+    ["live-scope-count", classYear, subject, topics, wanted] as const,
+
   /** Count of pending flag reports (filter badge). */
   flagReportsPendingCount: () => ["flag-reports", "pending-count"] as const,
 

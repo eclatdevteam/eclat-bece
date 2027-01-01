@@ -8,6 +8,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const mocks = vi.hoisted(() => ({
     isSuperAdmin: false,
     fetchCohortTopics: vi.fn(),
+    // what quiz-utilities answers to the count of the questions chosen: at least the number asked, unless a test says otherwise
+    fetchQuestionCount: vi.fn(),
     // what live_host_state answers instead of the game, when set
     stateRefusal: null as string | null,
 }));
@@ -18,6 +20,7 @@ vi.mock("@/hooks/useAdminPermissions", () => ({
 
 vi.mock("@/lib/cohortTables", () => ({
     fetchCohortTopics: (...args: unknown[]) => mocks.fetchCohortTopics(...args),
+    fetchQuestionCount: (...args: unknown[]) => mocks.fetchQuestionCount(...args),
 }));
 
 // The pages speak to the database and to one Edge Function; both are stood in for here.
@@ -157,6 +160,8 @@ beforeEach(() => {
     mocks.stateRefusal = null;
     mocks.fetchCohortTopics.mockReset();
     mocks.fetchCohortTopics.mockResolvedValue({ Mathematics: ["Algebra", "Fractions"] });
+    mocks.fetchQuestionCount.mockReset();
+    mocks.fetchQuestionCount.mockResolvedValue(10);
     rpc.mockReset();
     invoke.mockReset();
     vi.mocked(supabase.from).mockReset();
@@ -427,5 +432,106 @@ describe("the setup of a live quiz", () => {
         await user.click(screen.getByRole("button", { name: "Create the live quiz" }));
         expect(await screen.findByText("At most 40.")).toBeInTheDocument();
         expect(rpc).not.toHaveBeenCalled();
+    });
+});
+
+// The warning of the setup page when the topics chosen hold fewer questions than the game asks.
+// The owner decided it on 2027-01-01: the page warns, and the game can still be made.
+describe("the setup of a live quiz: the size of the bank", () => {
+    type Asked = { classYear: string; subject: string; topics: string[]; limit: number };
+    const asked = () => mocks.fetchQuestionCount.mock.calls.map(([call]) => call as Asked);
+    const typeInto = async (user: ReturnType<typeof userEvent.setup>, label: string, text: string) => {
+        const field = screen.getByLabelText(label);
+        await user.clear(field);
+        await user.type(field, text);
+    };
+
+    const chooseMathematics = async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(await screen.findByRole("combobox", { name: "Subject" }));
+        await user.click(await screen.findByRole("option", { name: "Mathematics" }));
+    };
+
+    it("warns when the topics chosen hold fewer questions than the game asks, and names the small ones", async () => {
+        // the two topics together hold 4; Algebra holds 1 and Fractions 3; the whole subject holds enough
+        mocks.fetchQuestionCount.mockImplementation(async (call: { topics: string[] }) => {
+            const { topics } = call;
+            if (topics.length === 0) return 10;
+            if (topics.length === 2) return 4;
+            return topics[0] === "Algebra" ? 1 : 3;
+        });
+        const user = userEvent.setup();
+        renderAt("/admin/live/new");
+        await chooseMathematics(user);
+        await user.click(await screen.findByRole("checkbox", { name: "Algebra" }));
+        await user.click(await screen.findByRole("checkbox", { name: "Fractions" }));
+        expect(await screen.findByTestId("topics-warning")).toHaveTextContent(
+            "These topics hold only 4 questions between them. The game will have 4 questions, not 10. " +
+                "By topic: Algebra (1 question), Fractions (3 questions).",
+        );
+        // said again where the host creates the game, and it stops nothing
+        expect(screen.getAllByText(/These topics hold only 4 questions/)).toHaveLength(2);
+        expect(screen.getByRole("button", { name: "Create the live quiz" })).toBeEnabled();
+        // every call names the class, the subject and the number the game asks; the two topics are
+        // asked for together, and then each on its own
+        const calls = asked();
+        expect(calls.every((call) => call.classYear === "year_6" && call.subject === "Mathematics" && call.limit === 10)).toBe(true);
+        expect(calls.map((call) => call.topics)).toEqual(expect.arrayContaining([["Algebra", "Fractions"], ["Algebra"], ["Fractions"]]));
+    });
+
+    it("says nothing when the topics hold enough, and asks for no topic on its own", async () => {
+        const user = userEvent.setup();
+        renderAt("/admin/live/new");
+        await chooseMathematics(user);
+        await user.click(await screen.findByRole("checkbox", { name: "Algebra" }));
+        await user.click(await screen.findByRole("checkbox", { name: "Fractions" }));
+        // the whole subject, then the topics as they were ticked: nothing more
+        await waitFor(() => expect(asked().map((call) => call.topics)).toEqual([[], ["Algebra"], ["Algebra", "Fractions"]]));
+        expect(screen.queryByTestId("topics-warning")).not.toBeInTheDocument();
+        expect(screen.queryByText(/holds only/)).not.toBeInTheDocument();
+    });
+
+    it("for a whole subject with fewer questions than asked, names the subject", async () => {
+        // no topic ticked: the whole subject holds 8
+        mocks.fetchQuestionCount.mockResolvedValue(8);
+        const user = userEvent.setup();
+        renderAt("/admin/live/new");
+        await chooseMathematics(user);
+        expect(await screen.findByTestId("topics-warning")).toHaveTextContent(
+            '"Mathematics" holds only 8 questions. The game will have 8 questions, not 10.',
+        );
+    });
+
+    it("with Mixed chosen, asks for no count", async () => {
+        renderAt("/admin/live/new");
+        await screen.findByText("To pick topics, choose one subject.");
+        expect(mocks.fetchQuestionCount).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("topics-warning")).not.toBeInTheDocument();
+    });
+
+    it("when the count cannot be had, says nothing, and the game is still made", async () => {
+        mocks.fetchQuestionCount.mockRejectedValue(new Error("offline"));
+        const user = userEvent.setup();
+        renderAt("/admin/live/new");
+        await chooseMathematics(user);
+        await user.click(await screen.findByRole("checkbox", { name: "Algebra" }));
+        // the whole subject, then the subject with Algebra ticked: both answered with a fault
+        await waitFor(() => expect(asked().map((call) => call.topics)).toEqual([[], ["Algebra"]]));
+        await typeInto(user, "Title", "Friday quiz: fractions");
+        await typeInto(user, "Host code", "54321");
+        await user.click(screen.getByRole("button", { name: "Create the live quiz" }));
+        expect(await screen.findByTestId("join-code")).toHaveTextContent(JOIN_CODE);
+        expect(screen.queryByTestId("topics-warning")).not.toBeInTheDocument();
+    });
+
+    it("asks nothing for a number out of range", async () => {
+        const user = userEvent.setup();
+        renderAt("/admin/live/new");
+        await chooseMathematics(user);
+        await typeInto(user, "Questions", "41");
+        await typeInto(user, "Title", "Friday quiz: fractions");
+        // the whole subject was asked for with the number of the form (10); 41 never leaves the page
+        expect(asked().length).toBeGreaterThan(0);
+        expect(asked().some((call) => call.limit === 41)).toBe(false);
+        expect(screen.queryByTestId("topics-warning")).not.toBeInTheDocument();
     });
 });

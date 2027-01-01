@@ -6,6 +6,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { fetchQuestionCount } from "@/lib/cohortTables";
 
 export type LiveGameState = "draft" | "lobby" | "question" | "scores" | "ended";
 
@@ -221,6 +222,35 @@ export async function takeLiveStep(gameId: string, hostCode: string, step: LiveS
 /** Removes a player. A guest is blanked at once; the room hears which player. */
 export async function removeLivePlayer(gameId: string, hostCode: string, playerId: string): Promise<{ players: number }> {
     return callLiveFunction<{ players: number }>({ action: "remove_player", game_id: gameId, host_code: hostCode, player_id: playerId });
+}
+
+/** How many questions the scope of a new game holds, and what each topic chosen holds. */
+export interface LiveScopeCount {
+    /** What the scope holds, at most the number the game asks. */
+    total: number;
+    /** Each topic chosen with what it holds (at most the number asked). Filled only when the whole is short. */
+    byTopic: { topic: string; count: number }[];
+}
+
+/**
+ * Whether the questions chosen for a game are as many as the game asks, for the setup page.
+ * The number comes from the count action of quiz-utilities, capped at the number asked: it
+ * equals that number when there are enough, and is the exact number when there are not. Only
+ * then is each topic asked for on its own, so that the page can name the small ones. No topic
+ * chosen means the whole subject. Rejects when the function cannot be reached.
+ */
+export async function fetchLiveScopeCount(input: {
+    classYear: "year_6" | "year_9";
+    subject: string;
+    topics: string[];
+    wanted: number;
+}): Promise<LiveScopeCount> {
+    const holds = (topics: string[]) =>
+        fetchQuestionCount({ classYear: input.classYear, subject: input.subject, topics, limit: input.wanted });
+    const total = await holds(input.topics);
+    if (total >= input.wanted) return { total, byTopic: [] };
+    const byTopic = await Promise.all(input.topics.map(async (topic) => ({ topic, count: await holds([topic]) })));
+    return { total, byTopic: byTopic.sort((a, b) => a.count - b.count) };
 }
 
 // The request names the game, the host code and the step. Who asks is read from the sign-in,
