@@ -95,6 +95,9 @@ const AboutPage = lazy(() => import("./pages/AboutPage"));
 const FeaturesPage = lazy(() => import("./pages/FeaturesPage"));
 const PublicLeaderboardPage = lazy(() => import("./pages/PublicLeaderboardPage"));
 const CertificateVerificationPage = lazy(() => import("./pages/CertificateVerificationPage"));
+// Éclat Live, for players: public, with no guard. A player signs in as a student or plays as a guest.
+const LiveJoinPage = lazy(() => import("./pages/live/LiveJoinPage"));
+const LivePlayPage = lazy(() => import("./pages/live/LivePlayPage"));
 const AgreementsPage = lazy(() => import("./pages/legal/AgreementsPage"));
 const PupilPrivacyPage = lazy(() => import("./pages/legal/PupilPrivacyPage"));
 const StudentPrivacyPage = lazy(() => import("./pages/student/StudentPrivacyPage"));
@@ -117,6 +120,8 @@ const App = () => (
                 <Route path="/pricing" element={<Navigate to="/" replace />} />
                 <Route path="/features" element={<FeaturesPage />} />
                 <Route path="/leaderboard" element={<PublicLeaderboardPage />} />
+                <Route path="/live" element={<LiveJoinPage />} />
+                <Route path="/live/:gameId" element={<LivePlayPage />} />
                 <Route path="/verify-certificate" element={<CertificateVerificationPage />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />

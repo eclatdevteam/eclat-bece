@@ -26,3 +26,10 @@ export const LIVE_CLASS_LABELS: Record<"year_6" | "year_9", string> = {
 };
 
 export const formatLiveWhen = (iso: string) => format(new Date(iso), "MMM d, yyyy, h:mm a");
+
+/** 1st, 2nd, 3rd, 4th. */
+export const ordinal = (n: number) => {
+    const suffixes = ["th", "st", "nd", "rd"];
+    const v = n % 100;
+    return `${n}${suffixes[(v - 20) % 10] || suffixes[v] || suffixes[0]}`;
+};
