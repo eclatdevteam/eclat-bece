@@ -1845,6 +1845,25 @@ export type Database = {
           },
         ]
       }
+      support_message_log: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       system_settings: {
         Row: {
           description: string | null
@@ -2242,6 +2261,10 @@ export type Database = {
           username: string
         }[]
       }
+      may_send_linked_notification: {
+        Args: { p_metadata: Json; p_type: string; p_user_id: string }
+        Returns: boolean
+      }
       reconcile_student_points_ledger: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2250,6 +2273,7 @@ export type Database = {
         Args: { p_challenge_id: string }
         Returns: string
       }
+      remove_admin: { Args: { p_admin_id: string }; Returns: undefined }
       rename_subject_cascade: {
         Args: { p_new_name: string; p_subject_id: string }
         Returns: Json
@@ -2270,6 +2294,10 @@ export type Database = {
       respond_arena_challenge: {
         Args: { p_accept: boolean; p_challenge_id: string }
         Returns: Json
+      }
+      respond_to_link_request: {
+        Args: { p_accept: boolean; p_request_id: string }
+        Returns: undefined
       }
       save_assignment_snapshot: {
         Args: { p_assignment_id: string; p_snapshot: Json }
