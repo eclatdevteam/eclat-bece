@@ -48,6 +48,7 @@ const inviteSchema = z.object({
   isSuperAdmin: z.boolean(),
   canManageQuestions: z.boolean(),
   canManageFlags: z.boolean(),
+  canManageLive: z.boolean(),
   canManageCompetitions: z.boolean(),
   canManageUsers: z.boolean(),
   canViewAnalytics: z.boolean(),
@@ -60,6 +61,7 @@ const directSchema = z.object({
   isSuperAdmin: z.boolean(),
   canManageQuestions: z.boolean(),
   canManageFlags: z.boolean(),
+  canManageLive: z.boolean(),
   canManageCompetitions: z.boolean(),
   canManageUsers: z.boolean(),
   canViewAnalytics: z.boolean(),
@@ -92,6 +94,7 @@ export function AddAdminDialog({ onSuccess }: AddAdminDialogProps) {
       isSuperAdmin: false,
       canManageQuestions: true,
       canManageFlags: false,
+      canManageLive: false,
       canManageCompetitions: true,
       canManageUsers: false,
       canViewAnalytics: true,
@@ -107,6 +110,7 @@ export function AddAdminDialog({ onSuccess }: AddAdminDialogProps) {
       isSuperAdmin: false,
       canManageQuestions: true,
       canManageFlags: false,
+      canManageLive: false,
       canManageCompetitions: true,
       canManageUsers: false,
       canViewAnalytics: true,
@@ -171,12 +175,13 @@ export function AddAdminDialog({ onSuccess }: AddAdminDialogProps) {
       expiresAt.setHours(expiresAt.getHours() + 24);
 
       const permissions = values.isSuperAdmin 
-        ? { canManageUsers: true, canViewAnalytics: true, canManageQuestions: true, canManageFlags: true, canManageCompetitions: true }
+        ? { canManageUsers: true, canViewAnalytics: true, canManageQuestions: true, canManageFlags: true, canManageLive: true, canManageCompetitions: true }
         : { 
             canManageUsers: values.canManageUsers, 
             canViewAnalytics: values.canViewAnalytics, 
             canManageQuestions: values.canManageQuestions, 
             canManageFlags: values.canManageFlags,
+            canManageLive: values.canManageLive,
             canManageCompetitions: values.canManageCompetitions 
           };
 
@@ -262,12 +267,13 @@ export function AddAdminDialog({ onSuccess }: AddAdminDialogProps) {
     setLoading(true);
     try {
       const permissions = values.isSuperAdmin 
-        ? { canManageUsers: true, canViewAnalytics: true, canManageQuestions: true, canManageFlags: true, canManageCompetitions: true }
+        ? { canManageUsers: true, canViewAnalytics: true, canManageQuestions: true, canManageFlags: true, canManageLive: true, canManageCompetitions: true }
         : { 
             canManageUsers: values.canManageUsers, 
             canViewAnalytics: values.canViewAnalytics, 
             canManageQuestions: values.canManageQuestions, 
             canManageFlags: values.canManageFlags,
+            canManageLive: values.canManageLive,
             canManageCompetitions: values.canManageCompetitions 
           };
 
@@ -432,6 +438,21 @@ export function AddAdminDialog({ onSuccess }: AddAdminDialogProps) {
                               </FormControl>
                               <FormLabel className="text-xs font-medium text-foreground cursor-pointer">
                                 Flag Reports
+                              </FormLabel>
+                            </FormItem>
+                          )}
+                        />
+
+                        <FormField
+                          control={inviteForm.control}
+                          name="canManageLive"
+                          render={({ field }) => (
+                            <FormItem className="flex items-center space-x-2 space-y-0">
+                              <FormControl>
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                              </FormControl>
+                              <FormLabel className="text-xs font-medium text-foreground cursor-pointer">
+                                Live Quizzes
                               </FormLabel>
                             </FormItem>
                           )}
@@ -641,6 +662,21 @@ export function AddAdminDialog({ onSuccess }: AddAdminDialogProps) {
                               </FormControl>
                               <FormLabel className="text-xs font-medium text-foreground cursor-pointer">
                                 Flag Reports
+                              </FormLabel>
+                            </FormItem>
+                          )}
+                        />
+
+                        <FormField
+                          control={directForm.control}
+                          name="canManageLive"
+                          render={({ field }) => (
+                            <FormItem className="flex items-center space-x-2 space-y-0">
+                              <FormControl>
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                              </FormControl>
+                              <FormLabel className="text-xs font-medium text-foreground cursor-pointer">
+                                Live Quizzes
                               </FormLabel>
                             </FormItem>
                           )}

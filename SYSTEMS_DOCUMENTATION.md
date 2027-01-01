@@ -360,6 +360,53 @@ National competition management.
 - Public can view active competitions
 - Admins can perform all operations
 
+### Live Quiz Tables (Éclat Live)
+
+A live quiz (Éclat Live) is many players at one pace, each on a phone, watching one shared screen. It shares nothing with a practice quiz: no quiz session, no points ledger, no league. Its scores belong to the game. Players reach a game only through database functions: a student by their sign-in, a guest by a secret kept in the browser.
+
+#### `live_games`
+One game, from its making to its end.
+- `id` (UUID, PK)
+- `title` (TEXT)
+- `class_year` (TEXT) - 'year_6', 'year_9'
+- `subject` (TEXT, nullable) - null: a mixed set
+- `topics` (TEXT[])
+- `question_count` (INTEGER) - 1 to 40
+- `question_seconds` (INTEGER) - how long a question is shown before answers are taken
+- `answer_seconds` (INTEGER) - how long answers are taken
+- `guests_allowed` (BOOLEAN) - off by default
+- `state` (TEXT) - 'draft', 'lobby', 'question', 'scores', 'ended'
+- `current_index` (INTEGER)
+- `question_started_at` (TIMESTAMPTZ)
+- `lobby_locked` (BOOLEAN)
+- `join_code` (TEXT) - five digits, given by the database; unique among the games not ended
+- `host_code_hash` (TEXT) - a hash, never the code
+- `created_by` (UUID, FK) - References admins.id
+- `created_at`, `ended_at` (TIMESTAMPTZ)
+
+#### `live_questions`
+The questions of a game, chosen from the bank when the host starts it. `content` (JSONB) holds the text, the passage and the four options in a shuffled order; `correct_index` is the right option in that order. A game reads no table of the bank while it runs.
+
+#### `live_players`
+Who is in a game: a student (`user_id`) or a guest (`nickname` and the hash of a secret). `score`, `removed`. When a game ends, or the host removes a guest, the nickname and the hash are set to null.
+
+#### `live_answers`
+One answer per player per question: `choice_index`, `is_correct`, `points` (from 1,000 for an answer sent at once down to 500), `answered_at`.
+
+#### `live_events`
+Wrong codes (counted per caller, kept for a day), the host's steps and removals. `caller_key` is a hash, never an address.
+
+#### `live_blocked_words`
+Words a guest may not use in a nickname, kept by any admin who may run live quizzes.
+
+**Functions:** players call `live_lookup_by_code`, `live_join_game`, `live_game_public_state`, `live_open_question`, `live_scores` and `live_submit_answer`; the last compares the choice with the bank and judges the time by the database's clock. Admins call `live_create_game`, `live_host_check`, `live_host_state`, `live_reset_host_code` and `live_report` with their own sign-in. The service role alone may call `live_host_step` and `live_remove_player`.
+
+**RLS Policies:**
+- Admins with the flag `canManageLive` can view all six tables, delete a game, and add or remove a blocked word
+- The hash of a host code, the right option of a question and the secret of a guest are not columns a browser can select
+- No other client role has any privilege on the tables
+- The channel `live-game:<id>` of the realtime service is private: a client role may listen to a game that is open, and only the service role may send on it
+
 ### Notification Tables
 
 #### `notifications`
