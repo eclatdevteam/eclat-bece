@@ -60,6 +60,11 @@ enabled = true
 verify_jwt = true
 entrypoint = "./functions/send-support-email/index.ts"
 
+[functions.live-game]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/live-game/index.ts"
+
 [functions.send-password-reset]
 verify_jwt = false
 
