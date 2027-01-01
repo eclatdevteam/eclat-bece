@@ -564,6 +564,283 @@ export type Database = {
         }
         Relationships: []
       }
+      live_answers: {
+        Row: {
+          answered_at: string
+          choice_index: number
+          game_id: string
+          id: string
+          is_correct: boolean
+          player_id: string
+          points: number
+          position: number
+          question_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string
+          choice_index: number
+          game_id: string
+          id?: string
+          is_correct: boolean
+          player_id: string
+          points?: number
+          position: number
+          question_id: string
+        }
+        Update: {
+          answered_at?: string
+          choice_index?: number
+          game_id?: string
+          id?: string
+          is_correct?: boolean
+          player_id?: string
+          points?: number
+          position?: number
+          question_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_answers_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "live_games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_answers_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "live_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_answers_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "live_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_blocked_words: {
+        Row: {
+          added_by: string | null
+          created_at: string
+          word: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_by?: string | null
+          created_at?: string
+          word: string
+        }
+        Update: {
+          added_by?: string | null
+          created_at?: string
+          word?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_blocked_words_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "admins"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_events: {
+        Row: {
+          caller_key: string
+          created_at: string
+          detail: NonNullable<Json>
+          game_id: string | null
+          id: number
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          caller_key: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          game_id?: string | null
+          id?: number
+          kind: string
+        }
+        Update: {
+          caller_key?: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          game_id?: string | null
+          id?: number
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_events_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "live_games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_games: {
+        Row: {
+          answer_seconds: number
+          class_year: string
+          created_at: string
+          created_by: string | null
+          current_index: number
+          ended_at: string | null
+          guests_allowed: boolean
+          host_code_hash: string | null
+          id: string
+          join_code: string | null
+          lobby_locked: boolean
+          question_count: number
+          question_seconds: number
+          question_started_at: string | null
+          state: string
+          subject: string | null
+          title: string
+          topics: string[]
+          live_public_state: Json | null
+        }
+        ComputedFields: "live_public_state"
+        Insert: {
+          answer_seconds?: number
+          class_year: string
+          created_at?: string
+          created_by?: string | null
+          current_index?: number
+          ended_at?: string | null
+          guests_allowed?: boolean
+          host_code_hash?: string | null
+          id?: string
+          join_code?: string | null
+          lobby_locked?: boolean
+          question_count: number
+          question_seconds?: number
+          question_started_at?: string | null
+          state?: string
+          subject?: string | null
+          title: string
+          topics?: string[]
+        }
+        Update: {
+          answer_seconds?: number
+          class_year?: string
+          created_at?: string
+          created_by?: string | null
+          current_index?: number
+          ended_at?: string | null
+          guests_allowed?: boolean
+          host_code_hash?: string | null
+          id?: string
+          join_code?: string | null
+          lobby_locked?: boolean
+          question_count?: number
+          question_seconds?: number
+          question_started_at?: string | null
+          state?: string
+          subject?: string | null
+          title?: string
+          topics?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_games_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "admins"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_players: {
+        Row: {
+          created_at: string
+          game_id: string
+          guest_secret_hash: string | null
+          id: string
+          nickname: string | null
+          removed: boolean
+          score: number
+          user_id: string | null
+          live_display_name: string | null
+        }
+        ComputedFields: "live_display_name"
+        Insert: {
+          created_at?: string
+          game_id: string
+          guest_secret_hash?: string | null
+          id?: string
+          nickname?: string | null
+          removed?: boolean
+          score?: number
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          game_id?: string
+          guest_secret_hash?: string | null
+          id?: string
+          nickname?: string | null
+          removed?: boolean
+          score?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_players_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "live_games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_questions: {
+        Row: {
+          content: NonNullable<Json>
+          correct_index: number
+          game_id: string
+          id: string
+          position: number
+          question_id: string
+          question_year: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: NonNullable<Json>
+          correct_index: number
+          game_id: string
+          id?: string
+          position: number
+          question_id: string
+          question_year: string
+        }
+        Update: {
+          content?: NonNullable<Json>
+          correct_index?: number
+          game_id?: string
+          id?: string
+          position?: number
+          question_id?: string
+          question_year?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_questions_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "live_games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           created_at: string
@@ -2189,6 +2466,136 @@ export type Database = {
           student_id: string
           unique_id: string
         }[]
+      }
+      live_caller_key: { Args: Record<PropertyKey, never>; Returns: string }
+      live_caller_player: {
+        Args: { p_game_id: string; p_guest_secret: string; p_player_id: string }
+        Returns: {
+          created_at: string
+          game_id: string
+          guest_secret_hash: string | null
+          id: string
+          nickname: string | null
+          removed: boolean
+          score: number
+          user_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "live_players"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      live_channel_is_open: { Args: { p_topic: string }; Returns: boolean }
+      live_clean_nickname: { Args: { p_nickname: string }; Returns: string }
+      live_create_game: {
+        Args: {
+          p_answer_seconds?: number
+          p_class_year: string
+          p_guests_allowed?: boolean
+          p_host_code: string
+          p_question_count: number
+          p_question_seconds?: number
+          p_subject?: string
+          p_title: string
+          p_topics?: string[]
+        }
+        Returns: Json
+      }
+      live_display_name: {
+        Args: {
+          p_player: Omit<
+            Database["public"]["Tables"]["live_players"]["Row"],
+            Database["public"]["Tables"]["live_players"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      live_game_public_state: {
+        Args: {
+          p_game_id: string
+          p_guest_secret?: string
+          p_player_id?: string
+        }
+        Returns: Json
+      }
+      live_host_check: {
+        Args: { p_game_id: string; p_host_code: string }
+        Returns: Json
+      }
+      live_host_state: {
+        Args: { p_game_id: string; p_host_code: string }
+        Returns: Json
+      }
+      live_host_step: {
+        Args: { p_action: string; p_admin?: string; p_game_id: string }
+        Returns: Json
+      }
+      live_join_game: {
+        Args: {
+          p_guest_secret?: string
+          p_join_code: string
+          p_nickname?: string
+        }
+        Returns: Json
+      }
+      live_lookup_by_code: { Args: { p_join_code: string }; Returns: Json }
+      live_nickname_problem: {
+        Args: { p_game_id: string; p_nickname: string }
+        Returns: string
+      }
+      live_note_wrong_code: {
+        Args: { p_game_id: string; p_key: string; p_kind: string }
+        Returns: undefined
+      }
+      live_open_question: {
+        Args: {
+          p_game_id: string
+          p_guest_secret?: string
+          p_player_id?: string
+        }
+        Returns: Json
+      }
+      live_pick_questions: { Args: { p_game_id: string }; Returns: number }
+      live_public_state: {
+        Args: {
+          p_game: Omit<
+            Database["public"]["Tables"]["live_games"]["Row"],
+            Database["public"]["Tables"]["live_games"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      live_remove_player: {
+        Args: { p_game_id: string; p_player_id: string }
+        Returns: Json
+      }
+      live_report: { Args: { p_game_id: string }; Returns: Json }
+      live_reset_host_code: {
+        Args: { p_game_id: string; p_new_code: string }
+        Returns: Json
+      }
+      live_scores: {
+        Args: {
+          p_game_id: string
+          p_guest_secret?: string
+          p_player_id?: string
+        }
+        Returns: Json
+      }
+      live_standings: {
+        Args: { p_game_id: string; p_limit: number }
+        Returns: Json
+      }
+      live_submit_answer: {
+        Args: {
+          p_choice_index: number
+          p_game_id: string
+          p_guest_secret?: string
+          p_player_id?: string
+        }
+        Returns: Json
       }
       log_admin_action: {
         Args: {

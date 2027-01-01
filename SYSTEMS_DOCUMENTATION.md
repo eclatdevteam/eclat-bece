@@ -401,6 +401,8 @@ Words a guest may not use in a nickname, kept by any admin who may run live quiz
 
 **Functions:** players call `live_lookup_by_code`, `live_join_game`, `live_game_public_state`, `live_open_question`, `live_scores` and `live_submit_answer`; the last compares the choice with the bank and judges the time by the database's clock. Admins call `live_create_game`, `live_host_check`, `live_host_state`, `live_reset_host_code` and `live_report` with their own sign-in. The service role alone may call `live_host_step` and `live_remove_player`.
 
+**Edge Function:** `live-game` calls those two for a host. The database first checks the host's flag and host code, with the host's own sign-in; the function then takes the step with the service role and sends one message on the game's channel, which no client role may write to.
+
 **RLS Policies:**
 - Admins with the flag `canManageLive` can view all six tables, delete a game, and add or remove a blocked word
 - The hash of a host code, the right option of a question and the secret of a guest are not columns a browser can select
@@ -1793,6 +1795,26 @@ Edge functions are Deno-based serverless functions that handle sensitive operati
 4. Returns success
 
 **External API:** Resend API
+
+#### `live-game`
+
+**Purpose:** Take a host's step in a live quiz (Éclat Live) and tell the room
+
+**Input:**
+- The signed-in caller's token
+- `action` (`host` or `remove_player`), `game_id`, `host_code`
+- For `host`: `step` (`open_lobby`, `lock_lobby`, `unlock_lobby`, `start`, `close_question`, `next`, `end`)
+- For `remove_player`: `player_id`
+
+**Flow:**
+1. Reads the caller from the token, as Auth does
+2. Asks the database to check the flag `canManageLive` and the host code, with the caller's own sign-in (`live_host_check`); a wrong code is counted there
+3. Takes the step with the service role (`live_host_step` or `live_remove_player`), which no client role may call
+4. Sends one message on the game's private channel (`live-game:<id>`) with the service role: the game's public state, the question as shown and, once a question is closed, the right option, how many answered and the names
+
+**Answer:** `ok` with what the room was told, and `delivered`, which says whether the realtime service took the message. A refusal comes with a code: `forbidden`, `bad_code`, `locked`, `not_found`, `not_allowed`, `no_questions`.
+
+**Never returns:** the host code or its hash; which option is right before the question's window is over.
 
 #### `populate-quiz-data` (retired on 2027-01-01)
 
