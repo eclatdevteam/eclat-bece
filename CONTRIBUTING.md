@@ -83,10 +83,13 @@ npm run lint
 
 # 5. Text encoding check (mojibake / broken UTF-8)
 npm run check:text
+
+# 6. Typecheck the Edge Functions (Deno comes through npx; nothing to install)
+npm run check:functions
 ```
 
-If all five commands exit with code `0`, your code is ready for review!
-CI runs the same gates on every PR — a red gate blocks the merge.
+If the first five commands exit with code `0`, your code is ready for review! The sixth is for whoever touches a file under `supabase/functions/`.
+CI runs all six gates on every PR — a red gate blocks the merge.
 
 ---
 

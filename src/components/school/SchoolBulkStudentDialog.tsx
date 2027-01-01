@@ -213,7 +213,7 @@ export function SchoolBulkStudentDialog({
                   Bulk Student Roster Ingestion (Excel &amp; CSV)
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Import hundreds of student accounts from Excel (.xlsx, .xls) or CSV files into your school roster.
+                  Import hundreds of student accounts from Excel (.xlsx) or CSV files into your school roster.
                 </DialogDescription>
               </div>
             </div>

@@ -1,9 +1,9 @@
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Check, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { respondToLinkRequest } from "@/services/linkRequests";
 
 interface NotificationItemProps {
   notification: {
@@ -22,87 +22,20 @@ interface NotificationItemProps {
 export function NotificationItem({ notification, onMarkAsRead, onAction }: NotificationItemProps) {
   const navigate = useNavigate();
 
-  const handleAcceptLinkRequest = async () => {
+  // One call answers a link request, in the database: the request, the student's parent
+  // and the parent's notification change together, or nothing does.
+  const handleAnswerLinkRequest = async (accept: boolean) => {
     const requestId = notification.metadata?.request_id;
     if (!requestId) return;
 
     try {
-      // Get the request details
-      const { data: request, error: fetchError } = await supabase
-        .from("parent_child_link_requests")
-        .select("*")
-        .eq("id", requestId)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      // Get parent user_id
-      const { data: parentData, error: parentError } = await supabase
-        .from("parents")
-        .select("user_id")
-        .eq("id", request.parent_id)
-        .single();
-
-      if (parentError) throw parentError;
-
-      // Update request status
-      const { error: updateError } = await supabase
-        .from("parent_child_link_requests")
-        .update({ status: "accepted" })
-        .eq("id", requestId);
-
-      if (updateError) throw updateError;
-
-      // Link student to parent
-      const { error: linkError } = await supabase
-        .from("students")
-        .update({ parent_id: request.parent_id })
-        .eq("id", request.student_id);
-
-      if (linkError) throw linkError;
-
-      // Create notification for parent
-      const { error: notifError } = await supabase
-        .from("notifications")
-        .insert({
-          user_id: parentData.user_id,
-          type: "link_accepted",
-          title: "Link Request Accepted",
-          message: "Your link request has been accepted!",
-          metadata: { student_id: request.student_id },
-        });
-
-      if (notifError) throw notifError;
-
-      // Mark this notification as read
+      await respondToLinkRequest(requestId, accept);
       await onMarkAsRead(notification.id);
-
-      toast.success("Link request accepted!");
+      toast.success(accept ? "Link request accepted!" : "Link request rejected");
       onAction();
     } catch (error) {
-      console.error("Error accepting link request:", error);
-      toast.error("Failed to accept link request");
-    }
-  };
-
-  const handleRejectLinkRequest = async () => {
-    const requestId = notification.metadata?.request_id;
-    if (!requestId) return;
-
-    try {
-      const { error } = await supabase
-        .from("parent_child_link_requests")
-        .update({ status: "rejected" })
-        .eq("id", requestId);
-
-      if (error) throw error;
-
-      await onMarkAsRead(notification.id);
-      toast.success("Link request rejected");
-      onAction();
-    } catch (error) {
-      console.error("Error rejecting link request:", error);
-      toast.error("Failed to reject link request");
+      console.error("Error answering link request:", error);
+      toast.error(accept ? "Failed to accept link request" : "Failed to reject link request");
     }
   };
 
@@ -154,7 +87,7 @@ export function NotificationItem({ notification, onMarkAsRead, onAction }: Notif
             variant="default"
             onClick={(e) => {
               e.stopPropagation();
-              handleAcceptLinkRequest();
+              handleAnswerLinkRequest(true);
             }}
             className="flex-1"
           >
@@ -166,7 +99,7 @@ export function NotificationItem({ notification, onMarkAsRead, onAction }: Notif
             variant="outline"
             onClick={(e) => {
               e.stopPropagation();
-              handleRejectLinkRequest();
+              handleAnswerLinkRequest(false);
             }}
             className="flex-1"
           >

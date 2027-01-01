@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,38 +48,6 @@ export function NotificationBell() {
     () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications(user?.id) }),
     [queryClient, user?.id]
   );
-
-  // Realtime events replace manual refetching as the freshness trigger
-  useEffect(() => {
-    if (!user) return;
-    const channel = supabase
-      .channel('notifications-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        invalidate
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        invalidate
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user, invalidate]);
 
   const markAsRead = useMutation({
     mutationFn: async (notificationId: string) => {

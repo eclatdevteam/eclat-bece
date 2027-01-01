@@ -1383,17 +1383,7 @@ see the header of that migration for details and rollback notes.
 
 ### Quiz Data Population
 
-**Edge Function:** `populate-quiz-data`
-
-**Purpose:** Populate quiz database with sample questions
-
-**Features:**
-- Admin-only access (verified via `is_admin` RPC)
-- Inserts Year 6 questions (25 sample questions)
-- Inserts Year 9 questions (25 sample questions)
-- Covers all subjects (Mathematics, English, Science, Social Studies)
-- Includes options for each question
-- Handles errors gracefully
+The Edge Function `populate-quiz-data` is retired (2027-01-01). It was open to an administrator only and inserted a fixed set of sample questions without checking for ones already there, and nothing in the client called it. Its source is in the history of the repository, up to the commit that removed it.
 
 ---
 
@@ -1757,22 +1747,9 @@ Edge functions are Deno-based serverless functions that handle sensitive operati
 
 **External API:** Resend API
 
-#### `populate-quiz-data`
+#### `populate-quiz-data` (retired on 2027-01-01)
 
-**Purpose:** Populate quiz database with sample questions
-
-**Input:** Authorization header (Bearer token)
-
-**Flow:**
-1. Verifies admin via `is_admin` RPC
-2. Inserts 25 Year 6 questions with options
-3. Inserts 25 Year 9 questions with options
-4. Covers all subjects
-5. Returns success
-
-**RPC Used:** `is_admin`
-
-**Tables Modified:** quiz_questions_year6, quiz_options_year6, quiz_questions_year9, quiz_options_year9
+It inserted a fixed set of sample questions for an administrator. Nothing called it, and it is gone from the project and from the repository; the source is in the history of the repository.
 
 ---
 
