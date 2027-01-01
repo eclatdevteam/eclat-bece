@@ -1975,10 +1975,6 @@ export type Database = {
         Args: { p_class_year: string }
         Returns: Json
       }
-      calculate_level_from_ep: {
-        Args: { p_lifetime_ep: number }
-        Returns: number
-      }
       check_teacher_email_availability: {
         Args: { check_email: string; exclude_teacher_id?: string }
         Returns: Json
@@ -1986,10 +1982,6 @@ export type Database = {
       count_duplicate_question_clusters: {
         Args: { p_class_year: string }
         Returns: number
-      }
-      create_admin_from_invitation: {
-        Args: { _password: string; _token: string }
-        Returns: Json
       }
       create_arena_challenge: {
         Args: {
@@ -2008,17 +2000,9 @@ export type Database = {
         Args: { p_force_archive_if_populated?: boolean; p_subject_id: string }
         Returns: Json
       }
-      expire_old_invitations: {
-        Args: Record<PropertyKey, never>
-        Returns: number
-      }
       expire_stale_arena_challenges: {
         Args: Record<PropertyKey, never>
         Returns: number
-      }
-      finalize_admin_creation: {
-        Args: { _invitation_id: string; _user_id: string }
-        Returns: Json
       }
       finalize_quiz_session: {
         Args: { p_awards: Json; p_session_id: string }
@@ -2172,7 +2156,6 @@ export type Database = {
         Args: { p_student_id: string }
         Returns: Json
       }
-      get_user_unique_id: { Args: { _user_id: string }; Returns: string }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -2183,14 +2166,6 @@ export type Database = {
       }
       ignore_duplicate_cluster: {
         Args: { p_class_year: string; p_question_ids: string[] }
-        Returns: Json
-      }
-      ignore_duplicate_question_pair: {
-        Args: {
-          p_class_year: string
-          p_question_id_1: string
-          p_question_id_2: string
-        }
         Returns: Json
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
@@ -2240,13 +2215,6 @@ export type Database = {
         Returns: {
           full_name: string
           parent_id: string
-        }[]
-      }
-      lookup_school_by_code: {
-        Args: { _school_code: string }
-        Returns: {
-          id: string
-          school_name: string
         }[]
       }
       lookup_student_by_code: {
@@ -2313,8 +2281,6 @@ export type Database = {
           username: string
         }[]
       }
-      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
-      show_trgm: { Args: { "": string }; Returns: string[] }
       start_instant_duel: {
         Args: {
           p_max_time_seconds?: number
@@ -2347,10 +2313,6 @@ export type Database = {
           p_time_spent_ms?: number
         }
         Returns: Json
-      }
-      unlink_student_from_school: {
-        Args: { p_student_id: string }
-        Returns: undefined
       }
       update_pinned_badges: {
         Args: { p_badge_ids: string[] }
