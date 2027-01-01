@@ -31,6 +31,7 @@ const editRoleSchema = z.object({
   isSuperAdmin: z.boolean(),
   canManageQuestions: z.boolean(),
   canManageFlags: z.boolean(),
+  canManageLive: z.boolean(),
   canManageCompetitions: z.boolean(),
   canManageUsers: z.boolean(),
   canViewAnalytics: z.boolean(),
@@ -70,6 +71,7 @@ export function EditAdminRoleDialog({
       isSuperAdmin: false,
       canManageQuestions: true,
       canManageFlags: false,
+      canManageLive: false,
       canManageCompetitions: true,
       canManageUsers: false,
       canViewAnalytics: true,
@@ -83,6 +85,7 @@ export function EditAdminRoleDialog({
         isSuperAdmin: !!admin.is_super_admin,
         canManageQuestions: perms.canManageQuestions !== false,
         canManageFlags: !!perms.canManageFlags,
+      canManageLive: !!perms.canManageLive,
         canManageCompetitions: perms.canManageCompetitions !== false,
         canManageUsers: !!perms.canManageUsers,
         canViewAnalytics: perms.canViewAnalytics !== false,
@@ -103,6 +106,7 @@ export function EditAdminRoleDialog({
             canViewAnalytics: true,
             canManageQuestions: true,
             canManageFlags: true,
+            canManageLive: true,
             canManageCompetitions: true,
           }
         : {
@@ -110,6 +114,7 @@ export function EditAdminRoleDialog({
             canViewAnalytics: values.canViewAnalytics,
             canManageQuestions: values.canManageQuestions,
             canManageFlags: values.canManageFlags,
+            canManageLive: values.canManageLive,
             canManageCompetitions: values.canManageCompetitions,
           };
 
@@ -249,6 +254,21 @@ export function EditAdminRoleDialog({
                         </FormControl>
                         <FormLabel className="text-xs font-medium text-foreground cursor-pointer">
                           Flag Reports
+                        </FormLabel>
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="canManageLive"
+                    render={({ field }) => (
+                      <FormItem className="flex items-center space-x-2 space-y-0">
+                        <FormControl>
+                          <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                        <FormLabel className="text-xs font-medium text-foreground cursor-pointer">
+                          Live Quizzes
                         </FormLabel>
                       </FormItem>
                     )}

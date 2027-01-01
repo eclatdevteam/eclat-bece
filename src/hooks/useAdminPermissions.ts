@@ -7,6 +7,7 @@ export interface AdminPermissions {
   canManageUsers?: boolean;
   canManageQuestions?: boolean;
   canManageFlags?: boolean;
+  canManageLive?: boolean;
   canManageCompetitions?: boolean;
   canViewAnalytics?: boolean;
 }
@@ -26,6 +27,7 @@ function normalizePermissions(raw: unknown): AdminPermissions {
     canManageUsers: !!perms.canManageUsers,
     canManageQuestions: !!perms.canManageQuestions,
     canManageFlags: !!perms.canManageFlags,
+    canManageLive: !!perms.canManageLive,
     canManageCompetitions: !!perms.canManageCompetitions,
     canViewAnalytics: !!perms.canViewAnalytics,
   };
@@ -65,6 +67,7 @@ export function useAdminPermissions() {
   const canManageUsers = isSuperAdmin || admin?.permissions?.canManageUsers === true;
   const canManageQuestions = isSuperAdmin || admin?.permissions?.canManageQuestions === true;
   const canManageFlags = isSuperAdmin || admin?.permissions?.canManageFlags === true;
+  const canManageLive = isSuperAdmin || admin?.permissions?.canManageLive === true;
   const canManageCompetitions = isSuperAdmin || admin?.permissions?.canManageCompetitions === true;
   const canViewAnalytics = isSuperAdmin || admin?.permissions?.canViewAnalytics === true;
 
@@ -82,6 +85,7 @@ export function useAdminPermissions() {
     canManageUsers,
     canManageQuestions,
     canManageFlags,
+    canManageLive,
     canManageCompetitions,
     canViewAnalytics,
     hasPermission,
