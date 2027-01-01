@@ -1,4 +1,4 @@
-import { LayoutDashboard, BookOpen, ClipboardList, TrendingUp, Trophy, Swords, Settings, ChevronLeft, ChevronRight, LogOut, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, BookOpen, ClipboardList, TrendingUp, Trophy, Swords, Radio, Settings, ChevronLeft, ChevronRight, LogOut, ShieldCheck } from "lucide-react";
 import logoDark from "@/assets/logo-dark.png";
 import logoLight from "@/assets/logo-light.png";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -24,6 +24,7 @@ const menuItems = [
   { title: "Practice", url: "/dashboard/student/practice", icon: BookOpen },
   { title: "Assignments", url: "/dashboard/student/assignments", icon: ClipboardList },
   { title: "Duel of Minds", url: "/dashboard/student/duel-of-minds", icon: Swords },
+  { title: "Éclat Live", url: "/live", icon: Radio },
   { title: "Progress", url: "/dashboard/student/progress", icon: TrendingUp },
   { title: "Leaderboard", url: "/dashboard/student/leaderboard", icon: Trophy },
   { title: "Settings", url: "/dashboard/student/settings", icon: Settings },
