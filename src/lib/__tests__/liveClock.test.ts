@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SAFETY_MS, answerPhase, fractionLeft, questionTimes, secondsLeft, timesFromArrival } from "../liveClock";
+import { PRESENTER_GRACE_MS, SAFETY_MS, answerPhase, fractionLeft, presenterCloses, questionTimes, secondsLeft, timesFromArrival } from "../liveClock";
 
 // The clock of a question on a phone.
 describe("questionTimes", () => {
@@ -56,5 +56,27 @@ describe("fractionLeft and secondsLeft", () => {
         expect(secondsLeft(400, 1000)).toBe(1);
         expect(secondsLeft(1000, 1000)).toBe(0);
         expect(secondsLeft(9000, 1000)).toBe(0);
+    });
+});
+
+// The rule by which the presenter screen closes a question on its own.
+describe("presenterCloses", () => {
+    it("closes once the count that came with the message is over, and the grace with it", () => {
+        expect(presenterCloses(9_000 + PRESENTER_GRACE_MS - 1, 9_000, true, false)).toBe(false);
+        expect(presenterCloses(9_000 + PRESENTER_GRACE_MS, 9_000, true, false)).toBe(true);
+        expect(PRESENTER_GRACE_MS).toBe(600);
+    });
+
+    it("does not trust a count made from the database's clock", () => {
+        expect(presenterCloses(99_000, 9_000, false, false)).toBe(false);
+    });
+
+    it("closes when the database says the window is over, whatever its own count says", () => {
+        expect(presenterCloses(0, 90_000, false, true)).toBe(true);
+        expect(presenterCloses(0, 90_000, true, true)).toBe(true);
+    });
+
+    it("closes nothing without a close", () => {
+        expect(presenterCloses(99_000, null, true, false)).toBe(false);
     });
 });

@@ -22,6 +22,10 @@ import {
     type LiveStepMessage,
 } from "@/services/livePlayer";
 import { timesFromArrival } from "@/lib/liveClock";
+import { useNow } from "@/hooks/useNow";
+
+/** How often a phone that waits asks the database where the game is, in case a message never came. */
+const SAFETY_EVERY_MS = 20000;
 
 export type LivePhase = "joining" | "lobby" | "question" | "scores" | "ended" | "removed" | "refused";
 
@@ -43,7 +47,8 @@ export interface LiveGameView {
     closed: LiveClosedQuestion | null;
     top: LiveStanding[] | null;
     players: number | null;
-    you: { score: number; place: number; name: string } | null;
+    /** the player's own score and place; the place is unknown between an answer and the next read of the scores */
+    you: { score: number; place?: number; name: string } | null;
     podium: LiveStanding[] | null;
 }
 
@@ -184,7 +189,8 @@ export function liveGameReducer(view: LiveGameView, action: Action): LiveGameVie
                 ...view,
                 choice: action.kept ? { index: action.index, correct: action.result?.correct, points: action.result?.points } : null,
                 note: action.note,
-                you: action.result && view.you ? { ...view.you, score: action.result.score } : view.you,
+                // the score is the answer's; the place was that of the question before, and waits for the scores
+                you: action.result && view.you ? { ...view.you, score: action.result.score, place: undefined } : view.you,
             };
         case "scores":
             return { ...view, you: action.you, top: action.top, players: action.players };
@@ -201,17 +207,6 @@ export const removedPlayerOf = (payload: unknown): string | null => {
     const id = payload !== null && typeof payload === "object" ? (payload as { player_id?: unknown }).player_id : undefined;
     return typeof id === "string" ? id : null;
 };
-
-function useNow(active: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!active) return;
-        setNow(Date.now());
-        const timer = setInterval(() => setNow(Date.now()), 200);
-        return () => clearInterval(timer);
-    }, [active]);
-    return now;
-}
 
 /**
  * Follows one game for one player. The player is given as plain values, and the hook keeps its own
@@ -334,12 +329,22 @@ export function useLiveGame(gameId: string, playerId: string | null, guestSecret
             channel = null;
             connect();
         };
+        // The safety net: a message the realtime service did not deliver leaves a phone waiting. While
+        // it waits, in the lobby, on a result, or on a question whose time is up, it asks now and then.
+        const safety = window.setInterval(() => {
+            const { phase, closesAt } = viewRef.current;
+            if (phase === "lobby" || phase === "scores" || (phase === "question" && closesAt !== null && Date.now() >= closesAt)) {
+                void sync();
+            }
+        }, SAFETY_EVERY_MS);
+
         window.addEventListener("online", onOnline);
         dispatch({ type: "joining" });
         connect();
 
         return () => {
             cancelled = true;
+            window.clearInterval(safety);
             window.removeEventListener("online", onOnline);
             if (retry) clearTimeout(retry);
             if (channel) void supabase.removeChannel(channel);

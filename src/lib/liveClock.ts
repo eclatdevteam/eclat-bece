@@ -48,3 +48,19 @@ export function fractionLeft(now: number, from: number, to: number): number {
 export function secondsLeft(now: number, until: number): number {
     return Math.max(0, Math.ceil((until - now) / 1000));
 }
+
+/** How long the presenter waits after its own count ends before it closes a question, for a phone that heard the start a moment later than the screen did. */
+export const PRESENTER_GRACE_MS = 600;
+
+/**
+ * Whether the presenter screen closes the question on now, on its own. Its count is trusted only
+ * when the two moments came with the message that started the question: a count that runs from an
+ * arrival is never early, whatever the screen's clock says. A count made from the database's clock
+ * is not trusted, because the screen's clock may be ahead of it; then the database's own word
+ * decides, and a read that gave the right option while the question is still on says the window is
+ * over.
+ */
+export function presenterCloses(now: number, closesAt: number | null, timed: boolean, windowOver: boolean): boolean {
+    if (windowOver) return true;
+    return timed && closesAt !== null && now >= closesAt + PRESENTER_GRACE_MS;
+}

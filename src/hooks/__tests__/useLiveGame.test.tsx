@@ -354,12 +354,44 @@ describe("useLiveGame", () => {
         expect(supabase.removeChannel).toHaveBeenCalledTimes(1);
     });
 
+    it("after an answer, the place of the question before is not kept: it waits for the player's own scores", () => {
+        const before = { ...LIVE_GAME_START, phase: "question" as const, game: inState("question"), you: { score: 0, place: 1, name: "Ada Obi" }, choice: { index: 1 } };
+        const answered = liveGameReducer(before, { type: "answered", index: 1, result: { correct: true, points: 737, score: 737 }, note: "Answer saved.", kept: true });
+        expect(answered.you).toEqual({ score: 737, name: "Ada Obi" });
+        const afterClose = liveGameReducer(answered, {
+            type: "scores",
+            you: { score: 737, place: 2, name: "Ada Obi" },
+            top: TOP,
+            players: 2,
+        });
+        expect(afterClose.you?.place).toBe(2);
+    });
+
     it("ignores a message that is not a step of the game", async () => {
         const { result } = renderHook(useAsGuest);
         await joinChannel();
         await waitFor(() => expect(result.current.view.phase).toBe("lobby"));
         await send("step", { hello: "room" });
         expect(result.current.view.phase).toBe("lobby");
+    });
+
+    it("a phone that waits asks the database now and then, in case a message never came", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { result } = renderHook(useAsGuest);
+            await joinChannel();
+            await waitFor(() => expect(result.current.view.phase).toBe("lobby"));
+            const reads = () => rpc.mock.calls.filter(([name]) => name === "live_game_public_state").length;
+            const before = reads();
+            expect(before).toBeGreaterThan(0);
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(21_000);
+            });
+            expect(reads()).toBeGreaterThan(before);
+            expect(result.current.view.phase).toBe("lobby");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("asks nothing while the page does not know who plays", () => {

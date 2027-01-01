@@ -85,6 +85,7 @@ const FlagReportsPage = lazy(() => import("./pages/admin/FlagReportsPage"));
 const AdminLivePage = lazy(() => import("./pages/admin/AdminLivePage"));
 const AdminLiveNewPage = lazy(() => import("./pages/admin/AdminLiveNewPage"));
 const AdminLiveGamePage = lazy(() => import("./pages/admin/AdminLiveGamePage"));
+const AdminLiveHostPage = lazy(() => import("./pages/admin/AdminLiveHostPage"));
 const TeacherLoginPage = lazy(() => import("./pages/auth/TeacherLoginPage"));
 const TeacherLayout = lazy(() => import("./components/teacher/TeacherLayout"));
 const TeacherDashboardPage = lazy(() => import("./pages/teacher/TeacherDashboardPage"));
@@ -222,6 +223,14 @@ const App = () => (
                 <Route path="/admin/login" element={<AdminLoginPage />} />
                 <Route path="/admin/setup/:token" element={<AdminPasswordSetupPage />} />
                 <Route path="/admin/reset-password" element={<AdminPasswordResetPage />} />
+                {/* The presenter screen of Éclat Live takes the whole display, so it stands outside the layout of the admin side, behind the same guards. */}
+                <Route path="/admin/live/:gameId/host" element={
+                  <AdminProtectedRoute>
+                    <AdminPermissionGuard requiredPermission="canManageLive" resourceName="Live quizzes">
+                      <AdminLiveHostPage />
+                    </AdminPermissionGuard>
+                  </AdminProtectedRoute>
+                } />
                 <Route path="/admin" element={
                   <AdminProtectedRoute>
                     <AdminLayout />
