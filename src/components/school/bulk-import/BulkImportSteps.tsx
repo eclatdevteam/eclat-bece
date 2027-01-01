@@ -151,7 +151,7 @@ export function BulkImportUploadStep({
           <input
             id={fileInputId}
             type="file"
-            accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={onFileChange}
             className="hidden"
           />
@@ -159,7 +159,7 @@ export function BulkImportUploadStep({
             <Upload className="h-6 w-6" />
           </div>
           <p className="text-sm font-semibold text-white">
-            Click or drag &amp; drop an Excel (.xlsx, .xls) or CSV file here
+            Click or drag &amp; drop an Excel (.xlsx) or CSV file here
           </p>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm">
             Supports Microsoft Excel workbooks, Google Sheets downloads, and CSV exports from School Information Systems.

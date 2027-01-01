@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/integrations/supabase/client";
+import { sendSupportRequest } from "@/services/support";
 
 const FAQ_ITEMS = [
   {
@@ -72,14 +72,7 @@ export default function ParentResourcesPage() {
     }
     setSendingSupport(true);
     try {
-      const { data, error } = await supabase.functions.invoke("send-support-email", {
-        body: {
-          user_id: user.id,
-          message: supportMessage.trim(),
-        },
-      });
-
-      if (error) throw error;
+      await sendSupportRequest(supportMessage.trim());
 
       toast.success("Support request sent! Our academic support team will contact you shortly.");
       setSupportMessage("");

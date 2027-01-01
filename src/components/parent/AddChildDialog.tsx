@@ -206,7 +206,7 @@ export function AddChildDialog({ open, onOpenChange, parentId, onSuccess }: AddC
                     .eq("id", user?.id || "")
                     .maybeSingle();
 
-                await supabase.from("notifications").insert({
+                const { error: notificationError } = await supabase.from("notifications").insert({
                     user_id: foundStudent.user_id,
                     type: "link_request",
                     title: "Parent Link Request",
@@ -218,6 +218,8 @@ export function AddChildDialog({ open, onOpenChange, parentId, onSuccess }: AddC
                         parent_name: parentProfile?.full_name || "Parent",
                     },
                 });
+                // The request stands even if the student was not told; it is logged, not dropped.
+                if (notificationError) console.error("Error notifying the student of the link request:", notificationError);
             }
 
             toast.success(`Link request sent to ${foundStudent.profile.full_name || "student"}!`);

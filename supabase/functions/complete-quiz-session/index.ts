@@ -192,7 +192,15 @@ serve(async (req) => {
       netSessionEP = pointResult.totalEP;
     }
 
-    const ledgerEntries = pointResult.breakdown.map((item) => ({
+    // The rows of the ledger: the breakdown's first, then the rewards added below.
+    // Without the type, the first rows would give the list a shape the later ones do not fit.
+    const ledgerEntries: Array<{
+      student_id: string;
+      amount: number;
+      source_type: string;
+      reference_id: string | null;
+      metadata: Record<string, unknown>;
+    }> = pointResult.breakdown.map((item) => ({
       student_id: student.id,
       amount: item.amount,
       source_type: item.category,

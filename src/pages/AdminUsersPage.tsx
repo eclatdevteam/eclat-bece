@@ -43,6 +43,7 @@ import { AddAdminDialog } from "@/components/admin/AddAdminDialog";
 import { EditAdminRoleDialog } from "@/components/admin/EditAdminRoleDialog";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { removeAdmin } from "@/services/adminAccounts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -243,43 +244,17 @@ export default function AdminUsersPage() {
         return;
       }
 
-      const { error } = await supabase
-        .from("admins")
-        .delete()
-        .eq("id", deleteId);
-
-      if (error) throw error;
-
-      // Remove admin role from user_roles table if user_id exists
-      if (adminToDelete?.user_id) {
-        await supabase
-          .from("user_roles")
-          .delete()
-          .eq("user_id", adminToDelete.user_id)
-          .eq("role", "admin");
-      }
-
-      try {
-        await supabase.rpc("log_admin_action", {
-          _admin_id: currentAdminId,
-          _action: "delete_admin",
-          _resource_type: "admin",
-          _resource_id: deleteId,
-          _details: {
-            admin_name: adminToDelete?.full_name,
-            admin_email: adminToDelete?.profiles?.email,
-          }
-        });
-      } catch (logError) {
-        console.error("Error logging admin deletion:", logError);
-      }
+      // One call, one transaction: the database asks both questions again, with every
+      // administrator in view, and writes the audit entry with the removal.
+      await removeAdmin(deleteId);
 
       toast.success("Admin removed successfully");
       setDeleteId(null);
       fetchAdmins();
-    } catch (error) {
-      console.error("Error deleting admin:", error);
-      toast.error("Failed to delete admin");
+    } catch (error: unknown) {
+      console.error("Error removing admin:", error);
+      // A refusal says why, in the function's words: their own account, or the last super admin.
+      toast.error((error as { message?: string } | null)?.message || "Failed to remove admin");
     }
   };
 
@@ -519,7 +494,7 @@ export default function AdminUsersPage() {
                                 className="text-xs text-destructive focus:text-destructive cursor-pointer font-medium"
                               >
                                 <Trash2 className="mr-2 h-3.5 w-3.5" />
-                                Delete Administrator
+                                Remove Administrator
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -658,13 +633,13 @@ export default function AdminUsersPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Delete Admin Confirmation Dialog */}
+      {/* Remove Admin Confirmation Dialog */}
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent className="rounded-3xl border-2 p-6">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-xl font-bold">Delete Administrator</AlertDialogTitle>
+            <AlertDialogTitle className="text-xl font-bold">Remove Administrator</AlertDialogTitle>
             <AlertDialogDescription className="text-xs sm:text-sm">
-              Are you sure you want to delete this administrator account? This will permanently revoke their access to the admin console.
+              Are you sure you want to remove this administrator? They lose access to the admin console at once. Their sign-in and profile stay, so the person can still sign in as an ordinary user.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
@@ -673,7 +648,7 @@ export default function AdminUsersPage() {
               onClick={handleDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl font-bold text-xs"
             >
-              Delete Admin
+              Remove Admin
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
