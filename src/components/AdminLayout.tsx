@@ -14,6 +14,7 @@ import {
   Shield,
   Flag,
   Library,
+  Radio,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,7 @@ export const AdminLayout = () => {
     canManageQuestions, 
     canManageFlags,
     canManageCompetitions, 
+    canManageLive, 
     canViewAnalytics 
   } = useAdminPermissions();
 
@@ -95,6 +97,12 @@ export const AdminLayout = () => {
       href: "/admin/competitions", 
       icon: Trophy,
       allowed: isSuperAdmin || canManageCompetitions 
+    },
+    { 
+      name: "Live quizzes", 
+      href: "/admin/live", 
+      icon: Radio,
+      allowed: isSuperAdmin || canManageLive 
     },
     { 
       name: "Analytics", 

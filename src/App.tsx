@@ -82,6 +82,9 @@ const AdminSettingsPage = lazy(() => import("./pages/AdminSettingsPage"));
 const PassagesPage = lazy(() => import("./pages/PassagesPage"));
 const AdminSubjectsPage = lazy(() => import("./pages/AdminSubjectsPage"));
 const FlagReportsPage = lazy(() => import("./pages/admin/FlagReportsPage"));
+const AdminLivePage = lazy(() => import("./pages/admin/AdminLivePage"));
+const AdminLiveNewPage = lazy(() => import("./pages/admin/AdminLiveNewPage"));
+const AdminLiveGamePage = lazy(() => import("./pages/admin/AdminLiveGamePage"));
 const TeacherLoginPage = lazy(() => import("./pages/auth/TeacherLoginPage"));
 const TeacherLayout = lazy(() => import("./components/teacher/TeacherLayout"));
 const TeacherDashboardPage = lazy(() => import("./pages/teacher/TeacherDashboardPage"));
@@ -253,6 +256,21 @@ const App = () => (
                   <Route path="competitions" element={
                     <AdminPermissionGuard requiredPermission="canManageCompetitions" resourceName="Competitions">
                       <AdminCompetitionsPage />
+                    </AdminPermissionGuard>
+                  } />
+                  <Route path="live" element={
+                    <AdminPermissionGuard requiredPermission="canManageLive" resourceName="Live quizzes">
+                      <AdminLivePage />
+                    </AdminPermissionGuard>
+                  } />
+                  <Route path="live/new" element={
+                    <AdminPermissionGuard requiredPermission="canManageLive" resourceName="Live quizzes">
+                      <AdminLiveNewPage />
+                    </AdminPermissionGuard>
+                  } />
+                  <Route path="live/:gameId" element={
+                    <AdminPermissionGuard requiredPermission="canManageLive" resourceName="Live quizzes">
+                      <AdminLiveGamePage />
                     </AdminPermissionGuard>
                   } />
                   <Route path="analytics" element={
