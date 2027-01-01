@@ -15,7 +15,7 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ArrowLeft, Loader2, Lock, Unlock, UserMinus } from "lucide-react";
+import { ArrowLeft, Loader2, Lock, Presentation, Unlock, UserMinus } from "lucide-react";
 import { toast } from "sonner";
 import { useHostCode, forgetHostCode } from "@/lib/liveHostCode";
 import { useLiveHostState } from "@/hooks/useLiveHostState";
@@ -161,6 +161,13 @@ export default function AdminLiveGamePage() {
                     </h1>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                    {/* The screen for the room. The host code stays in the memory of this tab, so the screen opens in the same tab. */}
+                    <Button asChild>
+                        <Link to={`/admin/live/${gameId}/host`}>
+                            <Presentation className="h-4 w-4" />
+                            Present
+                        </Link>
+                    </Button>
                     {game.state === "draft" && (
                         <Button onClick={() => step("open_lobby")} disabled={busy !== null}>
                             {busy === "open_lobby" && <Loader2 className="h-4 w-4 animate-spin" />}

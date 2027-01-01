@@ -340,6 +340,23 @@ describe("the page of a game", () => {
         expect(screen.getByRole("button", { name: "Yellow circle" })).toBeDisabled();
     });
 
+    it("after the question: the new score is shown at once, and a place only once it is known", async () => {
+        theGameShows({
+            phase: "scores",
+            game: { ...GAME, state: "scores" },
+            choice: { index: 1, correct: true, points: 737 },
+            live: true,
+            you: { score: 737, name: "Ngozi I" },
+            players: 2,
+            top: [{ name: "Weird O.", score: 908 }],
+        });
+        renderAt(`/live/${GAME_ID}`);
+        expect(await screen.findByText("Right!")).toBeInTheDocument();
+        const line = screen.getByText((_, element) => element.tagName === "P" && (element.textContent ?? "").startsWith("Score"));
+        expect(line).toHaveTextContent(/^Score\s*737$/);
+        expect(screen.getByText("Weird O.")).toBeInTheDocument();
+    });
+
     it("after the question: right, the points, and the place", async () => {
         theGameShows({
             phase: "scores",

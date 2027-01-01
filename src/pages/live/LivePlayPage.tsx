@@ -177,7 +177,7 @@ export default function LivePlayPage() {
                 {view.you && (
                     <p className="text-lg mt-3">
                         Score <span className="font-bold tabular-nums">{points(view.you.score)}</span>
-                        {view.players ? `, ${ordinal(view.you.place)} of ${view.players}` : ""}
+                        {view.you.place && view.players ? `, ${ordinal(view.you.place)} of ${view.players}` : ""}
                     </p>
                 )}
                 {view.top && view.top.length > 0 && (
@@ -199,9 +199,9 @@ export default function LivePlayPage() {
                         <Standings top={podium} limit={3} />
                     </div>
                 ) : (
-                    <p className="text-slate-400 mt-4">Nobody scored in this game.</p>
+                    <p className="text-slate-400 mt-4">Nobody played this game.</p>
                 )}
-                {view.you && (
+                {view.you?.place && (
                     <p className="text-xl mt-6">
                         You are <span className="font-bold">{ordinal(view.you.place)}</span>
                         {view.players ? ` of ${view.players}` : ""} with {points(view.you.score)} points.

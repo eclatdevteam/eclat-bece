@@ -1187,21 +1187,22 @@ USING (
 
 ### Live quizzes (Éclat Live)
 
-Three pages behind the flag `canManageLive`, and an entry "Live quizzes" in the sidebar for admins who have it.
+Four pages behind the flag `canManageLive`, and an entry "Live quizzes" in the sidebar for admins who have it.
 
 **Pages:**
 - `AdminLivePage` (`/admin/live`): every game, its state and how many are in it. "Open" asks for the game's host code. A super admin can set a host code again, which the database records in the audit log. A game can be deleted.
 - `AdminLiveNewPage` (`/admin/live/new`): the setup. The database gives the game its join code, shown once in large type. With one subject chosen, the page asks the count action of `quiz-utilities` whether the questions chosen hold as many as the game asks (the answer is capped at that number), and warns when they do not, naming the small topics. The warning stops nothing: the game is made with what the bank has.
-- `AdminLiveGamePage` (`/admin/live/:gameId`): opened with the host code. The join code, the settings, the players, and the host's buttons by state: open the lobby, lock or unlock it, start, end, delete; a player can be removed.
+- `AdminLiveGamePage` (`/admin/live/:gameId`): opened with the host code. The join code, the settings, the players, and the host's buttons by state: open the lobby, lock or unlock it, start, end, delete; a player can be removed. "Present" opens the screen for the room.
+- `AdminLiveHostPage` (`/admin/live/:gameId/host`): the screen for the room, on the whole display. Its route stands outside the layout of the admin side, behind the same guards; "Present" opens it in the same tab, which keeps the host code. The lobby with the game code and who is in it; each question with its countdown, its four options in the shapes of the phones once the reading is over, and how many have answered; the right option and the best five once the question is closed; the podium. The host's buttons are on it: open the lobby, lock or unlock it, start (it asks first when nobody has joined), skip the question, next question (on the last question, the podium), end (it asks first), and take a player out of the lobby. The screen closes each question on its own when its time is over, as a phone does. `useLivePresenter` (`src/hooks/useLivePresenter.ts`) drives it: it reads the game behind the host code (`live_host_state`: every three seconds in the lobby, every two while a question is on), listens on the game's channel as a phone does, and takes the steps through the Edge Function. When the realtime service did not take a message, the screen says so.
 
 **The host code** is kept in the memory of the tab once it is typed (`src/lib/liveHostCode.ts`), in no storage of the browser; a reload asks for it again. The database checks it (`live_host_check`) and counts a wrong one.
 **For players** (public routes, no guard; a student signs in, or a visitor plays as a guest when the game allows it):
 
 - `LiveJoinPage` (`/live`): the game code, then a nickname when the game allows guests and nobody is signed in; a signed-in student joins as themselves. It calls `live_lookup_by_code`, then `live_join_game`. A guest's id and secret are kept in the browser's storage for that game only (`src/lib/liveGuest.ts`); a student keeps only the id of their row, in the storage of the tab. A code may come in the address (`/live?code=12345`).
-- `LivePlayPage` (`/live/:gameId`): the lobby, the four shapes while a question is on, the player's own result once it is closed, and the podium. `useLiveGame` (`src/hooks/useLiveGame.ts`) drives it: it reads where the game is (`live_game_public_state`, `live_open_question`, `live_scores`), listens on `live-game:<id>` as a private channel (events `step` and `player_removed`), keeps the clock of each question from the arrival of the message that starts it, and sends the choice through `live_submit_answer`. A phone that reloads, or loses the channel, asks the database again. The service of the player's calls is `src/services/livePlayer.ts`; the clock's functions are in `src/lib/liveClock.ts`.
+- `LivePlayPage` (`/live/:gameId`): the lobby, the four shapes while a question is on, the player's own result once it is closed, and the podium. `useLiveGame` (`src/hooks/useLiveGame.ts`) drives it: it reads where the game is (`live_game_public_state`, `live_open_question`, `live_scores`), listens on `live-game:<id>` as a private channel (events `step` and `player_removed`), keeps the clock of each question from the arrival of the message that starts it, and sends the choice through `live_submit_answer`. A phone that reloads, or loses the channel, asks the database again; and every twenty seconds while it waits (in the lobby, on a result, on a question whose time is up), in case a message never came. The service of the player's calls is `src/services/livePlayer.ts`; the clock's functions are in `src/lib/liveClock.ts`.
 - The student sidebar has "Éclat Live" under "Duel of Minds".
 
-**Data Sources:** the tables `live_games` and `live_players` (the columns an admin may read, named one by one), the database functions `live_create_game`, `live_host_check`, `live_host_state`, `live_reset_host_code`, and the Edge Function `live-game` for a step or a removal (`src/services/live.ts`). The page of a game reads the state again every five seconds while the game runs (`src/hooks/useLiveHostState.ts`).
+**Data Sources:** the tables `live_games` and `live_players` (the columns an admin may read, named one by one), the database functions `live_create_game`, `live_host_check`, `live_host_state`, `live_reset_host_code`, and the Edge Function `live-game` for a step or a removal (`src/services/live.ts`). The page of a game reads the state again every five seconds while the game runs (`src/hooks/useLiveHostState.ts`); the screen for the room every three seconds in the lobby and every two while a question is on (`src/hooks/useLivePresenter.ts`). The rule by which that screen closes a question on its own is `presenterCloses` in `src/lib/liveClock.ts`.
 
 ### Reports
 
@@ -1893,7 +1894,7 @@ It inserted a fixed set of sample questions for an administrator. Nothing called
 - `/admin/passages` - Passage management
 - `/admin/analytics` - Analytics
 - `/admin/competitions` - Competitions
-- `/admin/live` - Live quizzes (Éclat Live): the list; `/admin/live/new` the setup; `/admin/live/:gameId` the game, behind its host code
+- `/admin/live` - Live quizzes (Éclat Live): the list; `/admin/live/new` the setup; `/admin/live/:gameId` the game, behind its host code; `/admin/live/:gameId/host` the screen for the room, on the whole display
 - `/admin/reports` - Reports
 - `/admin/settings` - System settings
 - `/admin/flags` - Flag reports

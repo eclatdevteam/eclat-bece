@@ -149,6 +149,7 @@ function renderAt(path: string) {
                     <Route path="/admin/live" element={<AdminLivePage />} />
                     <Route path="/admin/live/new" element={<AdminLiveNewPage />} />
                     <Route path="/admin/live/:gameId" element={<AdminLiveGamePage />} />
+                    <Route path="/admin/live/:gameId/host" element={<p>The screen for the room</p>} />
                 </Routes>
             </MemoryRouter>
         </QueryClientProvider>,
@@ -279,6 +280,16 @@ describe("the page of a game", () => {
         renderAt(`/admin/live/${GAME_ID}`);
         expect(await screen.findByText(JOIN_CODE)).toBeInTheDocument();
         expect(screen.queryByLabelText("Host code")).not.toBeInTheDocument();
+    });
+
+    it("has Present, which opens the screen for the room in this tab, with the code still remembered", async () => {
+        rememberHostCode(GAME_ID, RIGHT_CODE);
+        const user = userEvent.setup();
+        renderAt(`/admin/live/${GAME_ID}`);
+        await screen.findByText(JOIN_CODE);
+        await user.click(screen.getByRole("link", { name: "Present" }));
+        expect(await screen.findByText("The screen for the room")).toBeInTheDocument();
+        expect(getHostCode(GAME_ID)).toBe(RIGHT_CODE);
     });
 
     it("takes a step through the function, with the game, the code and the step", async () => {
