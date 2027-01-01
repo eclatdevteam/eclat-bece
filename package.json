@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b tsconfig.app.json",
     "check:text": "node scripts/check-mojibake.mjs --check",
+    "check:functions": "npx -y deno@2.5.7 check --config supabase/functions/deno.json supabase/functions/*/index.ts",
     "types:regen": "npx supabase gen types typescript --linked > src/integrations/supabase/types.ts"
   },
   "dependencies": {

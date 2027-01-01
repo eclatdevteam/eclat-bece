@@ -137,7 +137,8 @@ serve(async (req) => {
       app_metadata: {
         role: "student",
         provisioned_by: parentRecord ? "parent" : "school",
-        ...(parentRecord ? { parent_id: parentRecord.id } : { school_id: schoolRecord.id }),
+        // One of the two records was found, or the call was refused above.
+        ...(parentRecord ? { parent_id: parentRecord.id } : { school_id: schoolRecord!.id }),
       },
     });
 
