@@ -1191,7 +1191,7 @@ Three pages behind the flag `canManageLive`, and an entry "Live quizzes" in the 
 
 **Pages:**
 - `AdminLivePage` (`/admin/live`): every game, its state and how many are in it. "Open" asks for the game's host code. A super admin can set a host code again, which the database records in the audit log. A game can be deleted.
-- `AdminLiveNewPage` (`/admin/live/new`): the setup. The database gives the game its join code, shown once in large type.
+- `AdminLiveNewPage` (`/admin/live/new`): the setup. The database gives the game its join code, shown once in large type. With one subject chosen, the page asks the count action of `quiz-utilities` whether the questions chosen hold as many as the game asks (the answer is capped at that number), and warns when they do not, naming the small topics. The warning stops nothing: the game is made with what the bank has.
 - `AdminLiveGamePage` (`/admin/live/:gameId`): opened with the host code. The join code, the settings, the players, and the host's buttons by state: open the lobby, lock or unlock it, start, end, delete; a player can be removed.
 
 **The host code** is kept in the memory of the tab once it is typed (`src/lib/liveHostCode.ts`), in no storage of the browser; a reload asks for it again. The database checks it (`live_host_check`) and counts a wrong one.

@@ -25,11 +25,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Loader2, ArrowLeft, Dices, Copy } from "lucide-react";
+import { Loader2, ArrowLeft, Dices, Copy, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { fetchCohortTopics } from "@/lib/cohortTables";
 import { queryKeys } from "@/lib/queryKeys";
-import { LiveRefused, createLiveGame } from "@/services/live";
+import { shortQuestionsWarning } from "@/lib/liveSetup";
+import { LiveRefused, createLiveGame, fetchLiveScopeCount } from "@/services/live";
 import { rememberHostCode } from "@/lib/liveHostCode";
 
 /** A whole number typed in an input: kept as text in the form, checked here, made a number on submit. */
@@ -90,6 +91,16 @@ interface Created {
     hostCode: string;
 }
 
+/** A line of advice on the setup page: what the bank holds, for the admin's eyes only. */
+function BankNotice({ children, testId }: { children: string; testId?: string }) {
+    return (
+        <p role="status" data-testid={testId} className="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>{children}</span>
+        </p>
+    );
+}
+
 export default function AdminLiveNewPage() {
     const navigate = useNavigate();
     const [busy, setBusy] = useState(false);
@@ -134,6 +145,24 @@ export default function AdminLiveNewPage() {
         form.setValue("subject", name, { shouldValidate: true });
         form.setValue("topics", []);
     };
+
+    // Whether the questions chosen hold as many as the game asks. Asked for one subject and a
+    // number in range only: a mixed game draws on the whole cohort. The answer is a warning and
+    // nothing more: the game can still be made, with what the bank has.
+    const topics = form.watch("topics");
+    const questionCount = form.watch("questionCount");
+    const wanted = /^\d+$/.test(questionCount.trim()) ? Number(questionCount.trim()) : 0;
+    const asking = subject !== MIXED && wanted >= 1 && wanted <= 40;
+    const scopeCountQuery = useQuery({
+        queryKey: queryKeys.liveScopeCount(classYear, subject, [...topics].sort(), wanted),
+        queryFn: () => fetchLiveScopeCount({ classYear, subject, topics, wanted }),
+        enabled: asking,
+        staleTime: 5 * 60 * 1000,
+        retry: false,
+    });
+    const scopeWarning = asking
+        ? shortQuestionsWarning(scopeCountQuery.data, wanted, { subject, topics })
+        : null;
 
     const onSubmit = async (values: FormValues) => {
         setBusy(true);
@@ -359,6 +388,7 @@ export default function AdminLiveNewPage() {
                                                 ))}
                                             </div>
                                         )}
+                                        {scopeWarning && <BankNotice testId="topics-warning">{scopeWarning}</BankNotice>}
                                         <FormMessage />
                                     </FormItem>
                                 )}
@@ -472,6 +502,8 @@ export default function AdminLiveNewPage() {
                             />
                         </CardContent>
                     </Card>
+
+                    {scopeWarning && <BankNotice>{scopeWarning}</BankNotice>}
 
                     {refusal && (
                         <p role="alert" className="text-sm text-destructive">

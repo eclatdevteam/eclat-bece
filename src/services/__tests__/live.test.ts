@@ -8,6 +8,7 @@ import {
     createLiveGame,
     deleteLiveGame,
     fetchLiveGames,
+    fetchLiveScopeCount,
     removeLivePlayer,
     takeLiveStep,
 } from "../live";
@@ -214,5 +215,53 @@ describe("the Edge Function live-game", () => {
         await expect(takeLiveStep(GAME, "54321", "start")).rejects.toThrow(
             "The live service could not be reached. Try again in a moment.",
         );
+    });
+});
+
+// Whether the questions chosen hold as many as the game asks. The count action of quiz-utilities
+// is stood in for: it answers a number capped by the limit it is given.
+describe("fetchLiveScopeCount", () => {
+    const input = { classYear: "year_6" as const, subject: "Mathematics", topics: ["Algebra", "Fractions"], wanted: 10 };
+
+    it("asks once, for the topics chosen together, with the number the game asks as the limit, and no more when there are enough", async () => {
+        invoke.mockResolvedValueOnce({ data: { count: 10 }, error: null });
+        await expect(fetchLiveScopeCount(input)).resolves.toEqual({ total: 10, byTopic: [] });
+        expect(invoke).toHaveBeenCalledTimes(1);
+        expect(invoke).toHaveBeenCalledWith("quiz-utilities", {
+            body: {
+                classYear: "year_6",
+                action: "get-question-count",
+                subject: "Mathematics",
+                topics: ["Algebra", "Fractions"],
+                limit: 10,
+            },
+        });
+    });
+
+    it("when they are short, asks for each topic on its own, and gives the small ones first", async () => {
+        invoke.mockImplementation(async (_name: unknown, options: { body: { topics: string[] } }) => ({
+            data: { count: options.body.topics.length === 2 ? 4 : options.body.topics[0] === "Algebra" ? 1 : 3 },
+            error: null,
+        }));
+        await expect(fetchLiveScopeCount(input)).resolves.toEqual({
+            total: 4,
+            byTopic: [
+                { topic: "Algebra", count: 1 },
+                { topic: "Fractions", count: 3 },
+            ],
+        });
+        expect(invoke).toHaveBeenCalledTimes(3);
+    });
+
+    it("with no topic chosen, asks for the whole subject", async () => {
+        invoke.mockResolvedValueOnce({ data: { count: 25 }, error: null });
+        await expect(fetchLiveScopeCount({ ...input, topics: [], wanted: 30 })).resolves.toEqual({ total: 25, byTopic: [] });
+        expect(invoke).toHaveBeenCalledWith("quiz-utilities", { body: expect.objectContaining({ topics: [], limit: 30 }) });
+    });
+
+    it("rejects when the function cannot be reached", async () => {
+        invoke.mockResolvedValueOnce({ data: null, error: new Error("offline") });
+        await expect(fetchLiveScopeCount(input)).rejects.toThrow();
+        expect(invoke).toHaveBeenCalledTimes(1);
     });
 });
